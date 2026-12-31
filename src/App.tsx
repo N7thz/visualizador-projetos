@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Kbd } from '@/components/ui/kbd'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -15,6 +16,7 @@ import { cn } from '@/lib/utils'
 import * as ipc from './ipc'
 import { ProjectCard, ProjectRow, showError } from './ProjectItem'
 import { FILTERS, type Filter, matches, type Project, select } from './projects'
+import { TitleBar } from './TitleBar'
 
 type View = 'list' | 'grid'
 const VIEWS = [
@@ -95,8 +97,36 @@ export function App() {
     <TooltipProvider delay={400}>
       <Toaster>
         <div className="flex h-full flex-col">
-          <header className="flex items-center gap-3 border-b bg-card px-4 py-3">
-            <h1 className="text-xl font-semibold tracking-tight">Projetos</h1>
+          <TitleBar title="Projetos">
+            <ToggleGroup
+              aria-label="Modo de visualização"
+              spacing={1}
+              value={[view]}
+              onValueChange={([next]) => next && changeView(next as View)}
+            >
+              {VIEWS.map(({ id, label, Icon }) => (
+                <Tooltip key={id}>
+                  <TooltipTrigger render={<ToggleGroupItem value={id} aria-label={label} />}>
+                    <Icon />
+                  </TooltipTrigger>
+                  <TooltipContent>{label}</TooltipContent>
+                </Tooltip>
+              ))}
+            </ToggleGroup>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button variant="ghost" size="icon" onClick={load} aria-label="Atualizar" aria-busy={loading} />
+                }
+              >
+                {loading ? <Spinner /> : <RefreshCw />}
+              </TooltipTrigger>
+              <TooltipContent>
+                Atualizar <Kbd>F5</Kbd>
+              </TooltipContent>
+            </Tooltip>
+          </TitleBar>
+          <div className="flex items-center gap-3 border-b bg-card px-4 pt-1 pb-3">
             <InputGroup className="flex-1">
               <InputGroupAddon>
                 <Search aria-hidden />
@@ -130,34 +160,7 @@ export function App() {
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
-            <ToggleGroup
-              aria-label="Modo de visualização"
-              spacing={1}
-              value={[view]}
-              onValueChange={([next]) => next && changeView(next as View)}
-            >
-              {VIEWS.map(({ id, label, Icon }) => (
-                <Tooltip key={id}>
-                  <TooltipTrigger render={<ToggleGroupItem value={id} aria-label={label} />}>
-                    <Icon />
-                  </TooltipTrigger>
-                  <TooltipContent>{label}</TooltipContent>
-                </Tooltip>
-              ))}
-            </ToggleGroup>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button variant="ghost" size="icon" onClick={load} aria-label="Atualizar" aria-busy={loading} />
-                }
-              >
-                {loading ? <Spinner /> : <RefreshCw />}
-              </TooltipTrigger>
-              <TooltipContent>
-                Atualizar <Kbd>F5</Kbd>
-              </TooltipContent>
-            </Tooltip>
-          </header>
+          </div>
 
           {loadError && projects && (
             <Alert variant="warning" className="mx-4 my-3 w-auto pr-36">
@@ -172,39 +175,44 @@ export function App() {
             </Alert>
           )}
 
-          <main className="flex min-h-0 flex-1 flex-col overflow-auto [scrollbar-gutter:stable]">
-            {shown?.length && view === 'grid' ? (
-              <ul className={GRID}>
-                {shown.map((p) => (
-                  <li key={p.name} className="min-w-0">
-                    <ProjectCard project={p} onOpen={open} />
-                  </li>
-                ))}
-              </ul>
-            ) : shown?.length ? (
-              <Table className="table-fixed">
-                <TableHeader>
-                  <TableRow>
-                    {COLUMNS.map(([label, className]) => (
-                      <TableHead
-                        key={label}
-                        // a borda da linha não acompanha o cabeçalho fixo; a sombra interna faz o papel dela
-                        className={cn(
-                          'sticky top-0 z-10 h-8 bg-background inset-shadow-[0_-1px_var(--border)]',
-                          className,
-                        )}
-                      >
-                        <span className="text-xs text-muted-foreground">{label}</span>
-                      </TableHead>
+          <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {shown?.length ? (
+              <ScrollArea className="min-h-0 flex-1">
+                {view === 'grid' ? (
+                  <ul className={GRID}>
+                    {shown.map((p) => (
+                      <li key={p.name} className="min-w-0">
+                        <ProjectCard project={p} onOpen={open} />
+                      </li>
                     ))}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {shown.map((p) => (
-                    <ProjectRow key={p.name} project={p} onOpen={open} />
-                  ))}
-                </TableBody>
-              </Table>
+                  </ul>
+                ) : (
+                  // isolate: o cabeçalho fixo não pode cobrir a barra de rolagem
+                  <Table className="isolate table-fixed">
+                    <TableHeader>
+                      <TableRow>
+                        {COLUMNS.map(([label, className]) => (
+                          <TableHead
+                            key={label}
+                            // a borda da linha não acompanha o cabeçalho fixo; a sombra interna faz o papel dela
+                            className={cn(
+                              'sticky top-0 z-10 h-8 bg-background inset-shadow-[0_-1px_var(--border)]',
+                              className,
+                            )}
+                          >
+                            <span className="text-xs text-muted-foreground">{label}</span>
+                          </TableHead>
+                        ))}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {shown.map((p) => (
+                        <ProjectRow key={p.name} project={p} onOpen={open} />
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </ScrollArea>
             ) : shown ? (
               projects?.length ? (
                 <Message

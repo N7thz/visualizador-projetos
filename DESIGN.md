@@ -64,6 +64,7 @@ Os componentes são do shadcn (`src/components/ui`). A tabela usa os nomes do es
 - 2026-12-30 — Componentes do shadcn (base-nova, sobre Base UI) com os tokens deste arquivo; saíram os estilos próprios. Dicas nos botões viraram Tooltip e o erro ao abrir virou Toast, que some em 10 s.
 - 2026-12-30 — Visualização em quadros (grade de cards) como alternativa à lista; a lista continua o padrão e a última escolha fica lembrada.
 - 2026-12-30 — Quadros mostram o ícone do próprio projeto e um preview escolhido pela pessoa, copiado para a pasta de dados do app (`%APPDATA%\dev.visualizador.projetos\previews`), nunca para o projeto.
+- 2026-12-30 — Barra própria no lugar da nativa: título, modo de visualização, atualizar e controles da janela; busca e filtros na linha de baixo, para caber em 900 px. Rolagem com o ScrollArea do shadcn.
 
 ## Open questions
 

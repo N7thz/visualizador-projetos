@@ -27,8 +27,10 @@ React 19 (`src/`). O DESIGN.md tem as regras visuais e as decisões. Estas regra
 - Componentes do shadcn (Base UI) em `src/components/ui`; para outro, `bunx --bun shadcn@latest add <nome>`. Use o que já
   existe antes de escrever marcação própria.
 - Mudanças nossas nesses arquivos, a manter ao atualizar: `table.tsx` (sem overflow), `toggle.tsx` (contorno do ativo),
-  `alert.tsx` (variante `warning`), `toast.tsx` e `spinner.tsx` (textos em português). O Biome ignora essa pasta.
+  `alert.tsx` (variante `warning`), `toast.tsx` e `spinner.tsx` (textos em português),
+  `scroll-area.tsx` (barra nativa escondida por classe, barra mais visível e foco por dentro), `button.tsx` (variante `close`). O Biome ignora essa pasta.
 - Cores só pelos tokens do `src/styles.css`. Nunca hex fixo em componente. Só há tema escuro.
+- Confira mudança visual no app compilado (`bun run build`): a CSP só vale nele e bloqueia `<style>` embutido por biblioteca.
 - Respeitar "reduzir movimento". Ícones de `lucide-react`.
 
 ## Segurança

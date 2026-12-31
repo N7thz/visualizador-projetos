@@ -5,7 +5,7 @@ function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div
       data-slot="table-container"
-      // sem overflow aqui: quem rola é o <main>, e o cabeçalho fixo depende disso
+      // sem overflow aqui: quem rola é o ScrollArea, e o cabeçalho fixo depende disso
       className="relative w-full"
     >
       <table
