@@ -1,10 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod images;
 mod projects;
 
 use projects::{Project, ROOT};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use tauri::{AppHandle, Manager, ipc::Response};
+use tauri_plugin_dialog::DialogExt;
 
 #[tauri::command(async)]
 fn list_projects() -> Result<Vec<Project>, String> {
@@ -36,6 +39,44 @@ fn open_root() -> Result<(), String> {
     tauri_plugin_opener::open_path(ROOT, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Bytes da imagem, ou vazio se o projeto não tiver.
+#[tauri::command(async)]
+fn project_image(app: AppHandle, name: String, kind: String) -> Result<Response, String> {
+    let path = projects::resolve(Path::new(ROOT), &name)?;
+    let bytes = match kind.as_str() {
+        "icon" => images::icon(&path),
+        "preview" => images::preview(&previews_dir(&app)?, &name),
+        _ => return Err(format!("Imagem desconhecida: {kind}")),
+    };
+    Ok(Response::new(bytes.unwrap_or_default()))
+}
+
+/// Abre o seletor de arquivos; devolve false se a pessoa cancelar.
+#[tauri::command(async)]
+fn pick_preview(app: AppHandle, window: tauri::Window, name: String) -> Result<bool, String> {
+    projects::resolve(Path::new(ROOT), &name)?;
+    let picked = app
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title(format!("Imagem de {name}"))
+        .add_filter("Imagens", images::PREVIEW_EXTENSIONS)
+        .blocking_pick_file();
+    let Some(file) = picked else { return Ok(false) };
+    let source = file.into_path().map_err(|e| e.to_string())?;
+    images::save_preview(&previews_dir(&app)?, &name, &source).map(|()| true)
+}
+
+#[tauri::command(async)]
+fn remove_preview(app: AppHandle, name: String) -> Result<(), String> {
+    projects::resolve(Path::new(ROOT), &name)?;
+    images::remove_preview(&previews_dir(&app)?, &name)
+}
+
+fn previews_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_data_dir().map(|d| d.join("previews")).map_err(|e| e.to_string())
+}
+
 fn launch(places: &[(&str, &str)], args: &[&str], path: &Path, app: &str) -> Result<(), String> {
     let exe = places
         .iter()
@@ -49,7 +90,15 @@ fn launch(places: &[(&str, &str)], args: &[&str], path: &Path, app: &str) -> Res
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![list_projects, open_project, open_root])
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            list_projects,
+            open_project,
+            open_root,
+            project_image,
+            pick_preview,
+            remove_preview
+        ])
         .run(tauri::generate_context!())
         .expect("falha ao iniciar o app");
 }
