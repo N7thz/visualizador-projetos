@@ -6,7 +6,14 @@ export type Git = {
   url: string | null
   last_commit: { time: number; subject: string } | null
 }
-export type Project = { name: string; path: string; stack: string[]; git: { Ok: Git } | { Err: string } | null }
+export type Script = { name: string; command: string }
+export type Project = {
+  name: string
+  path: string
+  stack: string[]
+  scripts: Script[]
+  git: { Ok: Git } | { Err: string } | null
+}
 
 export const FILTERS = { all: 'Todos', pending: 'Pendentes', noRemote: 'Sem remoto', noGit: 'Sem git' }
 export type Filter = keyof typeof FILTERS

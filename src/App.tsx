@@ -32,7 +32,7 @@ const COLUMNS = [
   ['Branch', 'w-[14%]'],
   ['Pendências', 'w-52'],
   ['Último commit', ''],
-  ['Abrir', 'w-40 pr-4'],
+  ['Abrir', 'w-48 pr-4'],
 ]
 
 export function App() {

@@ -5,12 +5,10 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Kbd } from '@/components/ui/kbd'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CodeView } from './code/CodeView'
-import { savedTheme, THEMES, type Theme } from './code/themes'
 import { FileTree } from './FileTree'
 import { buildTree, findFiles, findReadme, parents, splitPath } from './files'
 import * as ipc from './ipc'
@@ -150,7 +148,6 @@ function FilePane(props: { name: string; opened: Opened; version: number; onRetr
   // o arquivo anterior fica na tela até o novo chegar
   const [shown, setShown] = useState<{ path: string; content?: ipc.FileContent; error?: string } | null>(null)
   const [loading, setLoading] = useState(false)
-  const [theme, setTheme] = useState(savedTheme)
   const { path } = opened
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: version só força a releitura
@@ -169,33 +166,14 @@ function FilePane(props: { name: string; opened: Opened; version: number; onRetr
     }
   }, [name, path, version])
 
-  const changeTheme = (next: Theme) => {
-    setTheme(next)
-    localStorage.setItem('code-theme', next)
-  }
-
   const content = shown?.content
   return (
-    <section aria-label={`Arquivo ${path}`} data-code-theme={theme} className="flex min-w-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b pr-1 pl-4">
+    <section aria-label={`Arquivo ${path}`} className="flex min-w-0 flex-1 flex-col">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b px-4">
         <h2 className="truncate font-mono text-xs text-muted-foreground" title={path}>
           {path}
         </h2>
         {loading && shown && <Spinner />}
-        <Select items={THEMES} value={theme} onValueChange={(next) => next && changeTheme(next)}>
-          <SelectTrigger size="sm" className="ml-auto" aria-label="Tema do código" title="Tema do código">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end" alignItemWithTrigger={false}>
-            <SelectGroup>
-              {(Object.keys(THEMES) as Theme[]).map((id) => (
-                <SelectItem key={id} value={id}>
-                  {THEMES[id]}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
       </div>
       {!shown ? (
         <Loading label="Carregando arquivo" />

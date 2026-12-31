@@ -49,7 +49,7 @@ Os componentes são do shadcn (`src/components/ui`). A tabela usa os nomes do es
 ## Constraints
 
 - Windows 10/11, WebView2. Janela a partir de 900 × 600.
-- Só tema escuro, como o estilo recomenda. (assumed)
+- O tema Padrão é escuro, como o estilo recomenda; os outros, inclusive claros, são escolha da pessoa.
 - Contraste AA; tudo acessível pelo teclado; estado nunca indicado só por cor.
 - Ícones: lucide-react. Movimento: só transições de 150 a 200ms, desligadas com "reduzir movimento".
 
@@ -67,7 +67,8 @@ Os componentes são do shadcn (`src/components/ui`). A tabela usa os nomes do es
 - 2026-12-30 — Barra própria no lugar da nativa: título, modo de visualização, atualizar e controles da janela; busca e filtros na linha de baixo, para caber em 900 px. Rolagem com o ScrollArea do shadcn.
 - 2026-12-30 — Leitor de código na mesma janela, só leitura, um arquivo por vez: árvore à esquerda, busca por nome ou conteúdo, Voltar na barra superior. Cores com highlight.js, que usa classes; o shiki usa `style` embutido, que a CSP bloqueia.
 - 2026-12-30 — Todo arquivo de texto sai colorido, sem limite além de 1 MB. JS e TS usam o Lezer, porque o highlight.js perdia a cor no meio de JSX. "Ver código" ocupa o lugar do botão do VS Code; o VS Code fica só no aviso de arquivo que não dá para mostrar.
-- 2026-12-30 — Tema do código à escolha, no cabeçalho do arquivo: muda só as cores do texto; o fundo continua o do app.
+- 2026-12-31 — Tema global (interface e código), escolhido na barra superior com busca: Padrão, Sistema e todos os temas do Termo, inclusive a galeria TerminalSplash. A tabela acima vale para o Padrão. Substitui "só tema escuro". Cor com pouco contraste é ajustada até passar em AA.
+- 2026-12-31 — Scripts do package.json num menu por projeto; clicar roda numa aba nova do Termo. O app continua sem alterar arquivos por conta própria.
 
 ## Open questions
 

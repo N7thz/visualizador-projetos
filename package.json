@@ -7,6 +7,7 @@
     "dev": "tauri dev",
     "build": "tauri build",
     "dev:web": "vite",
+    "temas": "bun scripts/importar-temas.ts && biome check --write src/theme/themes.json",
     "build:web": "vite build",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit",

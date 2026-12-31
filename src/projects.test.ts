@@ -4,7 +4,13 @@ import { ago, type Git, type Project, pendingText, select } from './projects'
 const git = (g: Partial<Git> = {}): Project['git'] => ({
   Ok: { branch: 'main', dirty: 0, unpushed: 0, has_remote: true, url: null, last_commit: null, ...g },
 })
-const p = (name: string, g: Project['git'], stack: string[] = []): Project => ({ name, path: name, stack, git: g })
+const p = (name: string, g: Project['git'], stack: string[] = []): Project => ({
+  name,
+  path: name,
+  stack,
+  scripts: [],
+  git: g,
+})
 const names = (list: Project[]) => list.map((x) => x.name)
 
 const list = [

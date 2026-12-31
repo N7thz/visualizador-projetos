@@ -35,23 +35,23 @@
   --radius-2xl: calc(var(--radius) * 1.8);
 }
 
-/* Só há tema escuro; valores e motivos em DESIGN.md. */
+/* Tema Padrão; valores e motivos em DESIGN.md. Os outros temas trocam estas variáveis em src/theme/theme.ts. */
 :root {
   color-scheme: dark;
   --background: #08090a;
   --foreground: #f7f8f8;
   --card: #0f1011;
-  --card-foreground: #f7f8f8;
-  --popover: #191a1b;
-  --popover-foreground: #f7f8f8;
+  --card-foreground: var(--foreground);
+  --popover: var(--muted);
+  --popover-foreground: var(--foreground);
   --primary: #5561cc;
   --primary-foreground: #f7f8f8;
-  --secondary: #191a1b;
-  --secondary-foreground: #f7f8f8;
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
   --muted: #191a1b;
   --muted-foreground: #8a8f98;
-  --accent: #191a1b;
-  --accent-foreground: #f7f8f8;
+  --accent: var(--muted);
+  --accent-foreground: var(--foreground);
   --destructive: #f87171;
   --warning: #e8b546;
   --selected: #5e6ad2;
@@ -59,6 +59,13 @@
   --input: rgba(255, 255, 255, 0.1);
   --ring: #828fff;
   --radius: 0.5rem;
+  --code-keyword: #a9b1ff;
+  --code-string: #93c9a0;
+  --code-number: #d6b08a;
+  --code-title: #8dc2ea;
+  --code-type: #8fd0c8;
+  --code-attribute: #c4b5e6;
+  --code-comment: #8a8f98;
 }
 
 @layer base {

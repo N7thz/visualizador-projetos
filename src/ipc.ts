@@ -7,6 +7,8 @@ export type Target = 'vscode' | 'termo' | 'explorer' | 'remote'
 
 export const listProjects = () => invoke<Project[]>('list_projects')
 export const openProject = (name: string, target: Target) => invoke<void>('open_project', { name, target })
+/** Roda o script do package.json numa aba nova do Termo. */
+export const runScript = (name: string, script: string) => invoke<void>('run_script', { name, script })
 /** Vazio quando o projeto não tem a imagem. */
 export const projectImage = (name: string, kind: 'icon' | 'preview') =>
   invoke<ArrayBuffer>('project_image', { name, kind })

@@ -1,4 +1,5 @@
 use serde::Serialize;
+use serde_json::Value;
 use std::fs;
 use std::os::windows::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
@@ -12,8 +13,16 @@ pub struct Project {
     name: String,
     path: PathBuf,
     stack: Vec<&'static str>,
+    scripts: Vec<Script>,
     /// None: a pasta não tem git
     git: Option<Result<Git, String>>,
+}
+
+/// Script do package.json.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Script {
+    name: String,
+    command: String,
 }
 
 #[derive(Serialize, Debug, PartialEq, Default)]
@@ -59,18 +68,50 @@ pub fn resolve(root: &Path, name: &str) -> Result<PathBuf, String> {
 }
 
 fn read(path: &Path) -> Project {
+    let package = package(path);
     Project {
         name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
         path: path.to_path_buf(),
-        stack: stack(path),
+        stack: stack(path, &package),
+        scripts: scripts(&package),
         git: path.join(".git").exists().then(|| read_git(path)),
     }
 }
 
-fn stack(path: &Path) -> Vec<&'static str> {
+/// Nulo se não houver package.json ou se ele estiver quebrado.
+fn package(path: &Path) -> Value {
+    fs::read(path.join("package.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn scripts(package: &Value) -> Vec<Script> {
+    let all = package["scripts"].as_object().into_iter().flatten();
+    all.filter_map(|(name, command)| Some(Script { name: name.clone(), command: command.as_str()?.to_string() })).collect()
+}
+
+/// Comando que roda o script, como `bun run dev`. O Termo digita isso no shell da aba: só passa script que
+/// existe no package.json e com nome que não tenha significado para o shell.
+pub fn script_command(path: &Path, script: &str) -> Result<[String; 3], String> {
+    let package = package(path);
+    if !scripts(&package).iter().any(|s| s.name == script) {
+        return Err(format!("O script {script} não existe mais no package.json."));
+    }
+    let safe = |c: char| c.is_ascii_alphanumeric() || "_-.:/".contains(c);
+    if script.starts_with('-') || !script.chars().all(safe) {
+        return Err(format!("O nome do script {script} tem caracteres que não dá para rodar por aqui."));
+    }
+    Ok([runner(path, &package), "run", script].map(str::to_string))
+}
+
+fn runner(path: &Path, package: &Value) -> &'static str {
+    let declared = package["packageManager"].as_str().and_then(|p| p.split('@').next());
+    let by_name = ["bun", "pnpm", "yarn", "npm"].into_iter().find(|r| Some(*r) == declared);
+    let locks = [("bun.lock", "bun"), ("bun.lockb", "bun"), ("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn")];
+    let by_lock = || locks.into_iter().find(|(file, _)| path.join(file).exists()).map(|(_, r)| r);
+    by_name.or_else(by_lock).unwrap_or("npm")
+}
+
+fn stack(path: &Path, package: &Value) -> Vec<&'static str> {
     let has = |f: &str| path.join(f).exists();
-    let package: serde_json::Value =
-        fs::read(path.join("package.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let dep = |n: &str| package["dependencies"].get(n).is_some() || package["devDependencies"].get(n).is_some();
 
     let mut out = Vec::new();
@@ -189,6 +230,27 @@ mod tests {
         for bad in ["..", ".", "", r"..\src", r"C:\Windows", "nao-existe"] {
             assert!(resolve(root, bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn scripts_na_ordem_e_so_nome_seguro_roda() {
+        let dir = std::env::temp_dir().join(format!("visualizador-scripts-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let json = r#"{"scripts":{"dev":"vite","build:web":"vite build","a; calc":"x","-x":"x","ruim":1}}"#;
+        fs::write(dir.join("package.json"), json).unwrap();
+        let names: Vec<_> = scripts(&package(&dir)).into_iter().map(|s| s.name).collect();
+        let npm = script_command(&dir, "build:web");
+        fs::write(dir.join("bun.lock"), "").unwrap();
+        let bun = script_command(&dir, "dev");
+        let refused = ["a; calc", "-x", "ruim", "nao-existe", ""].map(|s| script_command(&dir, s).is_err());
+        fs::write(dir.join("package.json"), "{quebrado").unwrap();
+        let broken = scripts(&package(&dir));
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(names, ["dev", "build:web", "a; calc", "-x"]);
+        assert_eq!(npm.unwrap(), ["npm", "run", "build:web"]);
+        assert_eq!(bun.unwrap(), ["bun", "run", "dev"]);
+        assert_eq!(refused, [true; 5]);
+        assert_eq!(broken, []);
     }
 
     #[test]

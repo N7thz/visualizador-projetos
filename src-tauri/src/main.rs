@@ -10,6 +10,9 @@ use std::process::Command;
 use tauri::{AppHandle, Manager, ipc::Response};
 use tauri_plugin_dialog::DialogExt;
 
+/// Variável de ambiente e caminho do `termo.exe` dentro dela.
+const TERMO: (&str, &str) = ("LOCALAPPDATA", r"Termo\bin\termo.exe");
+
 #[tauri::command(async)]
 fn list_projects() -> Result<Vec<Project>, String> {
     projects::list(Path::new(ROOT))
@@ -25,7 +28,7 @@ fn open_project(name: String, target: String) -> Result<(), String> {
             &path,
             "VS Code",
         ),
-        "termo" => launch(&[("LOCALAPPDATA", r"Termo\bin\termo.exe")], &["open"], &path, "Termo"),
+        "termo" => launch(&[TERMO], &["open"], &path, "Termo"),
         "explorer" => tauri_plugin_opener::open_path(&path, None::<&str>).map_err(|e| e.to_string()),
         "remote" => {
             let url = projects::remote_url(&path).ok_or("Este projeto não tem um remoto que abra no navegador.")?;
@@ -33,6 +36,24 @@ fn open_project(name: String, target: String) -> Result<(), String> {
         }
         _ => Err(format!("Destino desconhecido: {target}")),
     }
+}
+
+/// Roda um script do package.json numa aba nova do Termo, no grupo com o nome do projeto.
+#[tauri::command(async)]
+fn run_script(name: String, script: String) -> Result<(), String> {
+    let path = projects::resolve(Path::new(ROOT), &name)?;
+    let command = projects::script_command(&path, &script)?;
+    let mut cmd = Command::new(find_exe(&[TERMO], "Termo")?);
+    projects::hide_console(&mut cmd);
+    // espera a resposta do Termo, para avisar se ele recusar
+    let out = cmd
+        .args(["run", "--grupo", &name, "--cwd"])
+        .arg(&path)
+        .arg("--")
+        .args(command)
+        .output()
+        .map_err(|e| format!("Não deu para abrir o Termo: {e}"))?;
+    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
 }
 
 #[tauri::command(async)]
@@ -93,13 +114,16 @@ fn previews_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map(|d| d.join("previews")).map_err(|e| e.to_string())
 }
 
-fn launch(places: &[(&str, &str)], args: &[&str], path: &Path, app: &str) -> Result<(), String> {
-    let exe = places
+fn find_exe(places: &[(&str, &str)], app: &str) -> Result<PathBuf, String> {
+    places
         .iter()
         .filter_map(|(var, rest)| Some(PathBuf::from(std::env::var_os(var)?).join(rest)))
         .find(|p| p.exists())
-        .ok_or_else(|| format!("{app} não foi encontrado neste computador."))?;
-    let mut cmd = Command::new(exe);
+        .ok_or_else(|| format!("{app} não foi encontrado neste computador."))
+}
+
+fn launch(places: &[(&str, &str)], args: &[&str], path: &Path, app: &str) -> Result<(), String> {
+    let mut cmd = Command::new(find_exe(places, app)?);
     projects::hide_console(&mut cmd);
     cmd.args(args).arg(path).spawn().map(|_| ()).map_err(|e| format!("Não deu para abrir o {app}: {e}"))
 }
@@ -110,6 +134,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             list_projects,
             open_project,
+            run_script,
             open_root,
             project_image,
             pick_preview,

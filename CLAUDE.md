@@ -21,7 +21,9 @@ React 19 (`src/`). O DESIGN.md tem as regras visuais e as decisões. Estas regra
 - **Imagens dos quadros**: `src-tauri/src/images.rs` (lista de nomes de ícone procurados e previews guardados).
 - **Leitor de código**: tela em `src/CodeScreen.tsx`, texto colorido em `src/code/`, leitura e busca em `src-tauri/src/files.rs`.
   JS e TS são coloridos pelo Lezer e o resto pelo highlight.js, com as mesmas classes; nome de arquivo não reconhecido entra em `language.ts`.
-  Tema novo: `themes.ts` e `highlight.css`.
+- **Temas**: `src/theme/`. O `themes.json` é gerado dos temas do Termo com `bun run temas`; não edite à mão. O Padrão está no
+  `src/styles.css`.
+- **Scripts dos projetos**: `script_command` em `src-tauri/src/projects.rs` e `run_script` em `main.rs`.
 - **Pasta listada**: `ROOT` em `src-tauri/src/projects.rs`.
 
 ## Interface
@@ -32,7 +34,7 @@ React 19 (`src/`). O DESIGN.md tem as regras visuais e as decisões. Estas regra
 - Mudanças nossas nesses arquivos, a manter ao atualizar: `table.tsx` (sem overflow), `toggle.tsx` (contorno do ativo),
   `alert.tsx` (variante `warning`), `toast.tsx` e `spinner.tsx` (textos em português),
   `scroll-area.tsx` (barra nativa escondida por classe, barra mais visível e foco por dentro), `button.tsx` (variante `close`). O Biome ignora essa pasta.
-- Cores só pelos tokens do `src/styles.css`. Nunca hex fixo em componente. Só há tema escuro.
+- Cores só pelos tokens do `src/styles.css`. Nunca hex fixo em componente. Há temas claros e escuros: confira nos dois.
 - Confira mudança visual no app compilado (`bun run build`): a CSP só vale nele e bloqueia `<style>` embutido por biblioteca.
 - Respeitar "reduzir movimento". Ícones de `lucide-react`.
 
@@ -42,7 +44,8 @@ React 19 (`src/`). O DESIGN.md tem as regras visuais e as decisões. Estas regra
 - Dado que vem de fora (nome de pasta, remoto do git) nunca chega a um sink privilegiado sem validação: só abre pasta
   que está direto na raiz, e do remoto só sai URL https sem credencial.
 - O leitor só lê arquivo que, depois de seguir links, continue dentro do projeto e fora do `.git`.
-- Programa externo recebe o caminho como argumento, nunca por uma linha de shell.
+- Programa externo recebe o caminho como argumento, nunca por uma linha de shell. O `termo run` digita o comando no shell:
+  só vai para ele script que existe no package.json e com nome de caracteres seguros.
 
 ## Não mexer
 

@@ -1,7 +1,15 @@
-import { Code, ExternalLink, Folder, ImagePlus, SquareTerminal, X } from 'lucide-react'
+import { Code, ExternalLink, Folder, ImagePlus, Play, SquareTerminal, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { TableCell, TableHead, TableRow } from '@/components/ui/table'
 import { toast } from '@/components/ui/toast'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -242,6 +250,55 @@ function OpenButtons({ project: p, onOpen }: Item) {
           </Tooltip>
         )
       })}
+      <Scripts project={p} />
     </div>
+  )
+}
+
+/** Menu com os scripts do package.json; escolher um roda no Termo. */
+function Scripts({ project: p }: { project: Project }) {
+  const off = !p.scripts.length
+  const text = off ? 'Sem scripts no package.json' : 'Rodar script'
+  const run = (script: string) =>
+    ipc
+      .runScript(p.name, script)
+      .then(() => toast.add({ title: `${script} rodando no Termo`, description: p.name }))
+      .catch((e) => showError(p.name, e))
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DropdownMenuTrigger
+              // continua focável para a dica explicar por que está desativado
+              disabled={off}
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  focusableWhenDisabled
+                  className="text-muted-foreground aria-disabled:opacity-40"
+                  aria-label={`${text}: ${p.name}`}
+                />
+              }
+            />
+          }
+        >
+          <Play />
+        </TooltipTrigger>
+        <TooltipContent>{text}</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="end" className="no-scrollbar max-h-96 w-80">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Rodar no Termo</DropdownMenuLabel>
+          {p.scripts.map((s) => (
+            <DropdownMenuItem key={s.name} title={s.command} onClick={() => run(s.name)}>
+              <span className="shrink-0">{s.name}</span>
+              <span className="truncate font-mono text-xs text-muted-foreground">{s.command}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
