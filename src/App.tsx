@@ -13,8 +13,9 @@ import { Toaster } from '@/components/ui/toast'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { CodeScreen } from './CodeScreen'
 import * as ipc from './ipc'
-import { ProjectCard, ProjectRow, showError } from './ProjectItem'
+import { type OpenTarget, ProjectCard, ProjectRow, showError } from './ProjectItem'
 import { FILTERS, type Filter, matches, type Project, select } from './projects'
 import { TitleBar } from './TitleBar'
 
@@ -41,6 +42,9 @@ export function App() {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [view, setView] = useState<View>(() => (localStorage.getItem('view') === 'grid' ? 'grid' : 'list'))
+  /** projeto aberto no leitor de código */
+  const [viewing, setViewing] = useState<string | null>(null)
+  const back = useCallback(() => setViewing(null), [])
   const search = useRef<HTMLInputElement>(null)
   const busy = useRef(false)
 
@@ -75,8 +79,9 @@ export function App() {
     }
   }, [load])
 
-  const open = (name: string, target: ipc.Target) => {
-    ipc.openProject(name, target).catch((e) => showError(name, e))
+  const open = (name: string, target: OpenTarget) => {
+    if (target === 'view') setViewing(name)
+    else ipc.openProject(name, target).catch((e) => showError(name, e))
   }
   const openRoot = () => {
     ipc.openRoot().catch((e) => showError('D:\\estudos', e))
@@ -89,6 +94,19 @@ export function App() {
     setQuery('')
     setFilter('all')
     search.current?.focus()
+  }
+
+  if (viewing) {
+    return (
+      <TooltipProvider delay={400}>
+        <Toaster>
+          <div className="flex h-full flex-col">
+            <TitleBar title={viewing} onBack={back} />
+            <CodeScreen name={viewing} onBack={back} onVsCode={() => open(viewing, 'vscode')} />
+          </div>
+        </Toaster>
+      </TooltipProvider>
+    )
   }
 
   const shown = projects && select(projects, query, filter)

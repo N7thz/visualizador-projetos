@@ -9,8 +9,11 @@ import { cn } from '@/lib/utils'
 import * as ipc from './ipc'
 import { ago, gitError, gitOf, matches, type Project, pendingText } from './projects'
 
-const TARGETS: { id: ipc.Target; label: string; Icon: typeof Code }[] = [
-  { id: 'vscode', label: 'Abrir no VS Code', Icon: Code },
+/** `view` é o leitor de código do próprio app. */
+export type OpenTarget = ipc.Target | 'view'
+
+const TARGETS: { id: OpenTarget; label: string; Icon: typeof Code }[] = [
+  { id: 'view', label: 'Ver código', Icon: Code },
   { id: 'termo', label: 'Abrir no Termo', Icon: SquareTerminal },
   { id: 'explorer', label: 'Abrir a pasta', Icon: Folder },
   { id: 'remote', label: 'Abrir o repositório no navegador', Icon: ExternalLink },
@@ -19,7 +22,7 @@ const TARGETS: { id: ipc.Target; label: string; Icon: typeof Code }[] = [
 export const showError = (title: string, error: unknown) =>
   toast.add({ title, description: String(error), type: 'error', priority: 'high', timeout: 10000 })
 
-type Item = { project: Project; onOpen: (name: string, target: ipc.Target) => void }
+type Item = { project: Project; onOpen: (name: string, target: OpenTarget) => void }
 
 /** Projeto como linha da lista. */
 export function ProjectRow({ project: p, onOpen }: Item) {

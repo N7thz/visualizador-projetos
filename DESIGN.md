@@ -65,6 +65,9 @@ Os componentes são do shadcn (`src/components/ui`). A tabela usa os nomes do es
 - 2026-12-30 — Visualização em quadros (grade de cards) como alternativa à lista; a lista continua o padrão e a última escolha fica lembrada.
 - 2026-12-30 — Quadros mostram o ícone do próprio projeto e um preview escolhido pela pessoa, copiado para a pasta de dados do app (`%APPDATA%\dev.visualizador.projetos\previews`), nunca para o projeto.
 - 2026-12-30 — Barra própria no lugar da nativa: título, modo de visualização, atualizar e controles da janela; busca e filtros na linha de baixo, para caber em 900 px. Rolagem com o ScrollArea do shadcn.
+- 2026-12-30 — Leitor de código na mesma janela, só leitura, um arquivo por vez: árvore à esquerda, busca por nome ou conteúdo, Voltar na barra superior. Cores com highlight.js, que usa classes; o shiki usa `style` embutido, que a CSP bloqueia.
+- 2026-12-30 — Todo arquivo de texto sai colorido, sem limite além de 1 MB. JS e TS usam o Lezer, porque o highlight.js perdia a cor no meio de JSX. "Ver código" ocupa o lugar do botão do VS Code; o VS Code fica só no aviso de arquivo que não dá para mostrar.
+- 2026-12-30 — Tema do código à escolha, no cabeçalho do arquivo: muda só as cores do texto; o fundo continua o do app.
 
 ## Open questions
 

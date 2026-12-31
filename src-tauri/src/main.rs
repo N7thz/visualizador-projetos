@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod files;
 mod images;
 mod projects;
 
@@ -73,6 +74,21 @@ fn remove_preview(app: AppHandle, name: String) -> Result<(), String> {
     images::remove_preview(&previews_dir(&app)?, &name)
 }
 
+#[tauri::command(async)]
+fn project_files(name: String) -> Result<files::FileList, String> {
+    files::list(&projects::resolve(Path::new(ROOT), &name)?)
+}
+
+#[tauri::command(async)]
+fn read_file(name: String, path: String) -> Result<files::Content, String> {
+    files::read(&projects::resolve(Path::new(ROOT), &name)?, &path)
+}
+
+#[tauri::command(async)]
+fn search_code(name: String, query: String) -> Result<files::SearchResult, String> {
+    files::search(&projects::resolve(Path::new(ROOT), &name)?, &query)
+}
+
 fn previews_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map(|d| d.join("previews")).map_err(|e| e.to_string())
 }
@@ -97,7 +113,10 @@ fn main() {
             open_root,
             project_image,
             pick_preview,
-            remove_preview
+            remove_preview,
+            project_files,
+            read_file,
+            search_code
         ])
         .run(tauri::generate_context!())
         .expect("falha ao iniciar o app");

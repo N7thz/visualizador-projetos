@@ -1,10 +1,11 @@
-import { Copy, Minus, Square, X } from 'lucide-react'
+import { ArrowLeft, Copy, Minus, Square, X } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import * as ipc from './ipc'
 
 /** Barra da janela, no lugar da nativa: arrasta pela área livre e maximiza com duplo clique. */
-export function TitleBar({ title, children }: { title: string; children: ReactNode }) {
+export function TitleBar(props: { title: string; onBack?: () => void; children?: ReactNode }) {
+  const { title, onBack, children } = props
   const [maximized, setMaximized] = useState(false)
   useEffect(() => ipc.watchMaximized(setMaximized), [])
 
@@ -19,7 +20,12 @@ export function TitleBar({ title, children }: { title: string; children: ReactNo
   ]
   return (
     <header data-tauri-drag-region className="flex h-10 shrink-0 items-center gap-1 bg-card pl-4 select-none">
-      <h1 data-tauri-drag-region className="flex-1 font-semibold">
+      {onBack && (
+        <Button variant="ghost" size="icon" className="-ml-2" aria-label="Voltar" title="Voltar (Esc)" onClick={onBack}>
+          <ArrowLeft />
+        </Button>
+      )}
+      <h1 data-tauri-drag-region className="flex-1 truncate font-semibold">
         {title}
       </h1>
       {children}

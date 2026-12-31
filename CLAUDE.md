@@ -19,6 +19,9 @@ React 19 (`src/`). O DESIGN.md tem as regras visuais e as decisões. Estas regra
   `generate_handler!` e ganha a função tipada em `src/ipc.ts`. O frontend nunca chama `invoke` direto.
 - **Dado novo do projeto**: leitura em `src-tauri/src/projects.rs`, tipo em `src/projects.ts`.
 - **Imagens dos quadros**: `src-tauri/src/images.rs` (lista de nomes de ícone procurados e previews guardados).
+- **Leitor de código**: tela em `src/CodeScreen.tsx`, texto colorido em `src/code/`, leitura e busca em `src-tauri/src/files.rs`.
+  JS e TS são coloridos pelo Lezer e o resto pelo highlight.js, com as mesmas classes; nome de arquivo não reconhecido entra em `language.ts`.
+  Tema novo: `themes.ts` e `highlight.css`.
 - **Pasta listada**: `ROOT` em `src-tauri/src/projects.rs`.
 
 ## Interface
@@ -38,6 +41,7 @@ React 19 (`src/`). O DESIGN.md tem as regras visuais e as decisões. Estas regra
 - O app nunca altera os projetos: git só com comandos de leitura e `--no-optional-locks`.
 - Dado que vem de fora (nome de pasta, remoto do git) nunca chega a um sink privilegiado sem validação: só abre pasta
   que está direto na raiz, e do remoto só sai URL https sem credencial.
+- O leitor só lê arquivo que, depois de seguir links, continue dentro do projeto e fora do `.git`.
 - Programa externo recebe o caminho como argumento, nunca por uma linha de shell.
 
 ## Não mexer

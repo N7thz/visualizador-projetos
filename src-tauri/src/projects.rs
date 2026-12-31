@@ -97,16 +97,16 @@ pub fn hide_console(cmd: &mut Command) {
     cmd.creation_flags(CREATE_NO_WINDOW);
 }
 
-fn git(path: &Path, args: &[&str]) -> Result<String, String> {
+pub fn git_command(path: &Path) -> Command {
     let mut cmd = Command::new("git");
     hide_console(&mut cmd);
     // sem locks opcionais, o status não regrava o índice nem atrapalha um git em andamento
-    let out = cmd
-        .args(["--no-optional-locks", "-c", "core.fsmonitor=false", "-C"])
-        .arg(path)
-        .args(args)
-        .output()
-        .map_err(|e| format!("Não deu para rodar o git: {e}"))?;
+    cmd.args(["--no-optional-locks", "-c", "core.fsmonitor=false", "-C"]).arg(path);
+    cmd
+}
+
+pub fn git(path: &Path, args: &[&str]) -> Result<String, String> {
+    let out = git_command(path).args(args).output().map_err(|e| format!("Não deu para rodar o git: {e}"))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim_end().to_string())
     } else {

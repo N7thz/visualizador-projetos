@@ -1,0 +1,137 @@
+/* Temas do código. O fundo é sempre o do app, e toda cor passa de 4,5:1 sobre ele (themes.test.ts);
+   por isso alguns comentários são mais claros que no tema original. */
+[data-code-theme="padrao"] {
+  --code-keyword: #a9b1ff;
+  --code-string: #93c9a0;
+  --code-number: #d6b08a;
+  --code-title: #8dc2ea;
+  --code-type: #8fd0c8;
+  --code-attribute: #c4b5e6;
+  --code-comment: #8a8f98;
+}
+
+[data-code-theme="catppuccin"] {
+  --code-keyword: #cba6f7;
+  --code-string: #a6e3a1;
+  --code-number: #fab387;
+  --code-title: #89b4fa;
+  --code-type: #f9e2af;
+  --code-attribute: #94e2d5;
+  --code-comment: #9399b2;
+}
+
+[data-code-theme="dracula"] {
+  --code-keyword: #ff79c6;
+  --code-string: #f1fa8c;
+  --code-number: #bd93f9;
+  --code-title: #50fa7b;
+  --code-type: #8be9fd;
+  --code-attribute: #ffb86c;
+  --code-comment: #7485bd;
+}
+
+[data-code-theme="github"] {
+  --code-keyword: #ff7b72;
+  --code-string: #a5d6ff;
+  --code-number: #79c0ff;
+  --code-title: #d2a8ff;
+  --code-type: #ffa657;
+  --code-attribute: #7ee787;
+  --code-comment: #8b949e;
+}
+
+[data-code-theme="monokai"] {
+  --code-keyword: #f92672;
+  --code-string: #e6db74;
+  --code-number: #ae81ff;
+  --code-title: #a6e22e;
+  --code-type: #66d9ef;
+  --code-attribute: #fd971f;
+  --code-comment: #908b76;
+}
+
+[data-code-theme="nord"] {
+  --code-keyword: #81a1c1;
+  --code-string: #a3be8c;
+  --code-number: #b48ead;
+  --code-title: #88c0d0;
+  --code-type: #8fbcbb;
+  --code-attribute: #d08770;
+  --code-comment: #7b88a1;
+}
+
+[data-code-theme="one-dark"] {
+  --code-keyword: #c678dd;
+  --code-string: #98c379;
+  --code-number: #d19a66;
+  --code-title: #61afef;
+  --code-type: #e5c07b;
+  --code-attribute: #e06c75;
+  --code-comment: #7f848e;
+}
+
+.hljs-comment,
+.hljs-quote,
+.hljs-meta,
+.hljs-doctag {
+  color: var(--code-comment);
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-section,
+.hljs-name {
+  color: var(--code-keyword);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-code {
+  color: var(--code-string);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet {
+  color: var(--code-number);
+}
+
+.hljs-title,
+.hljs-link,
+.hljs-selector-id {
+  color: var(--code-title);
+}
+
+.hljs-type,
+.hljs-built_in,
+.hljs-selector-class {
+  color: var(--code-type);
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-property,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-selector-attr,
+.hljs-selector-pseudo {
+  color: var(--code-attribute);
+}
+
+.hljs-deletion {
+  color: var(--destructive);
+}
+
+.hljs-subst {
+  color: var(--foreground);
+}
+
+.hljs-strong {
+  font-weight: 700;
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}

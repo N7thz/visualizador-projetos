@@ -15,6 +15,17 @@ export const pickPreview = (name: string) => invoke<boolean>('pick_preview', { n
 export const removePreview = (name: string) => invoke<void>('remove_preview', { name })
 export const openRoot = () => invoke<void>('open_root')
 
+export type FileList = { files: string[]; truncated: boolean }
+export type FileContent = { kind: 'text'; text: string } | { kind: 'binary' } | { kind: 'large' }
+export type Match = { path: string; line: number; text: string }
+export type SearchResult = { matches: Match[]; truncated: boolean }
+
+/** Arquivos do projeto, sem os ignorados pelo git; caminhos relativos com "/". */
+export const projectFiles = (name: string) => invoke<FileList>('project_files', { name })
+export const readFile = (name: string, path: string) => invoke<FileContent>('read_file', { name, path })
+/** Busca texto puro no conteúdo, sem diferenciar maiúsculas. */
+export const searchCode = (name: string, query: string) => invoke<SearchResult>('search_code', { name, query })
+
 export const minimizeWindow = () => getCurrentWindow().minimize()
 export const toggleMaximizeWindow = () => getCurrentWindow().toggleMaximize()
 export const closeWindow = () => getCurrentWindow().close()
