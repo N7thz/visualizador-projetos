@@ -1,0 +1,48 @@
+name: Release
+
+# Uma tag `v0.2.0` (de `bun run release 0.2.0`) gera o instalador e o latest.json que o app lê para se atualizar.
+# A release nasce como rascunho e só é publicada com todos os arquivos, para o app nunca ver uma pela metade.
+# Segredo do repositório: TAURI_SIGNING_PRIVATE_KEY.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      # Instala a versão do rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: bun install --frozen-lockfile
+      - run: bun run release --check ${{ github.ref_name }}
+      # O tauri::generate_context! exige a pasta do frontend compilado.
+      - run: bun run build:web
+      - run: bun run check
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: Visualizador de Projetos ${{ github.ref_name }}
+          releaseDraft: true
+          generateReleaseNotes: true
+          # Só aqui: o build local e o do CI não têm a chave.
+          args: --config {"bundle":{"createUpdaterArtifacts":true}}
+          includeUpdaterJson: true
+      - name: Publicar a release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "${{ github.ref_name }}" --draft=false --latest

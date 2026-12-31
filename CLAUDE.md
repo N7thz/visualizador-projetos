@@ -25,6 +25,8 @@ React 19 (`src/`). O DESIGN.md tem as regras visuais e as decisões. Estas regra
   `src/styles.css`.
 - **Scripts dos projetos**: `script_command` em `src-tauri/src/projects.rs` e `run_script` em `main.rs`.
 - **Novo projeto**: opções de stack e texto do prompt em `src/newProject.ts`; tela em `src/NewProjectScreen.tsx`.
+- **Versão nova**: `bun run release X.Y.Z` e push da tag; o `release.yml` compila, assina e publica. O app lê o `latest.json`
+  da última release (`src-tauri/src/updater.rs`). A chave de assinatura não pode ser trocada: os apps instalados só aceitam ela.
 - **Alterações e diff**: `src-tauri/src/changes.rs`, `src/ChangesList.tsx` e `src/code/DiffView.tsx`.
 - **Markdown**: `src/code/Markdown.tsx`; HTML embutido é ignorado e link nunca navega a janela do app.
 - **Scripts rodando**: `src-tauri/src/running.rs`, pelos processos. Os que pedem confirmação: `isRisky` em `src/projects.ts`.

@@ -58,6 +58,11 @@ export const projectChanges = (project: string) => invoke<Changes>('project_chan
 export const fileDiff = (project: string, path: string) => invoke<Diff>('file_diff', { project, path })
 export const commitDiff = (project: string, hash: string) => invoke<Diff>('commit_diff', { project, hash })
 
+/** Versão nova publicada, ou null. */
+export const checkUpdate = () => invoke<string | null>('check_update')
+/** Baixa, instala e reabre o app. */
+export const installUpdate = () => invoke<void>('install_update')
+
 /** Abre no navegador; só http e https. */
 export const openLink = (url: string) => invoke<void>('open_link', { url })
 

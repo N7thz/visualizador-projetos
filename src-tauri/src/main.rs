@@ -6,6 +6,7 @@ mod images;
 mod projects;
 mod roots;
 mod running;
+mod updater;
 
 use projects::ProjectList;
 use serde::Serialize;
@@ -250,6 +251,7 @@ fn launch(places: &[(&str, &str)], args: &[&str], path: &Path, app: &str) -> Res
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             list_projects,
             open_project,
@@ -271,7 +273,9 @@ fn main() {
             project_file_image,
             project_changes,
             file_diff,
-            commit_diff
+            commit_diff,
+            updater::check_update,
+            updater::install_update
         ])
         .run(tauri::generate_context!())
         .expect("falha ao iniciar o app");

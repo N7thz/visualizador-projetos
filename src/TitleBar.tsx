@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import * as ipc from './ipc'
 import { ThemePicker } from './theme/ThemePicker'
+import { UpdateButton } from './UpdateButton'
 
 /** Barra da janela, no lugar da nativa: arrasta pela área livre e maximiza com duplo clique. */
 export function TitleBar(props: { title: string; onBack?: () => void; children?: ReactNode }) {
@@ -30,6 +31,7 @@ export function TitleBar(props: { title: string; onBack?: () => void; children?:
         {title}
       </h1>
       {children}
+      <UpdateButton />
       <ThemePicker />
       <div className="ml-2 flex">
         {controls.map(({ label, Icon, onClick }) => (

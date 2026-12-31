@@ -22,6 +22,10 @@ lê os projetos: não altera nada por conta própria.
 
 A lista se atualiza com F5 e quando a janela volta ao foco.
 
+Quando sai uma versão nova, um botão na barra do app instala e reabre. O instalador está em
+[Releases](https://github.com/N7thz/visualizador-projetos/releases/latest). Ele não tem assinatura de código, então o Windows
+pode mostrar um aviso na primeira instalação.
+
 ## Desenvolvimento
 
 Precisa de [Bun](https://bun.sh), Rust (a versão está em `rust-toolchain.toml`), git e dos
@@ -32,6 +36,7 @@ bun install
 bun run dev        # app em desenvolvimento
 bun run build:web  # necessário uma vez antes do check, num clone novo
 bun run check      # tipos, Biome, clippy e testes
+bun run release 0.2.0  # troca a versão, commita e cria a tag; o push da tag publica
 bun run temas      # regera os temas a partir de ../termo
 bun run build      # exe e instalador em src-tauri/target/release
 ```

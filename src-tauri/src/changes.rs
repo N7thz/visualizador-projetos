@@ -96,12 +96,11 @@ fn run(project: &Path, command: &[&str], what: &[&str]) -> Result<Diff, String> 
         .map_err(failed)?;
     let mut out = Vec::new();
     let read = child.stdout.take().expect("stdout do git").take(MAX_BYTES + 1).read_to_end(&mut out);
+    // a leitura já fechou a saída, e o git termina sozinho; matar o git.exe deixaria vivo o git que ele abre
+    let status = child.wait().map_err(failed)?;
     if out.len() as u64 > MAX_BYTES {
-        _ = child.kill();
-        _ = child.wait();
         return Ok(Diff::Large);
     }
-    let status = child.wait().map_err(failed)?;
     read.map_err(failed)?;
     if !status.success() {
         return Err("O git não conseguiu mostrar esta alteração.".into());
