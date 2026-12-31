@@ -31,17 +31,24 @@ export function matches(p: Project, filter: Filter) {
 
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
-/** Todos os termos precisam aparecer no nome, na stack ou na branch; mais recentes primeiro. */
-export function select(projects: Project[], query: string, filter: Filter) {
+/** Todos os termos precisam aparecer no nome, na stack ou na branch; fixados primeiro, depois os mais recentes. */
+export function select(projects: Project[], query: string, filter: Filter, pinned: string[] = []) {
   const terms = plain(query).split(/\s+/).filter(Boolean)
+  const fixed = (p: Project) => Number(pinned.includes(p.path))
   const time = (p: Project) => gitOf(p)?.last_commit?.time ?? 0
   return projects
     .filter((p) => {
       const text = plain([p.name, ...p.stack, gitOf(p)?.branch ?? ''].join(' '))
       return matches(p, filter) && terms.every((t) => text.includes(t))
     })
-    .sort((a, b) => time(b) - time(a) || a.name.localeCompare(b.name, 'pt-BR'))
+    .sort((a, b) => fixed(b) - fixed(a) || time(b) - time(a) || a.name.localeCompare(b.name, 'pt-BR'))
 }
+
+const RISKY =
+  /(?<![a-z])(migrat\w*|deploy\w*|publish\w*|release|reset|push|drop|seed|truncate|destroy|delete|rollback)(?![a-z])/i
+
+/** Script que pode mexer em banco, servidor ou publicação: pede confirmação antes de rodar. */
+export const isRisky = (s: Script) => RISKY.test(s.name) || RISKY.test(s.command)
 
 export function pendingText(git: Git) {
   const parts = []

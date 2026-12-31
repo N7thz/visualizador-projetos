@@ -5,8 +5,12 @@ use std::os::windows::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
-// shortcut: pasta fixa, virar configuração quando houver projetos em outro lugar
-pub const ROOT: &str = r"D:\estudos";
+#[derive(Serialize)]
+pub struct ProjectList {
+    projects: Vec<Project>,
+    /// pastas que não deu para ler, como um disco desconectado
+    errors: Vec<String>,
+}
 
 #[derive(Serialize)]
 pub struct Project {
@@ -45,32 +49,43 @@ pub struct Commit {
     subject: String,
 }
 
-pub fn list(root: &Path) -> Result<Vec<Project>, String> {
-    let dirs: Vec<PathBuf> = fs::read_dir(root)
-        .map_err(|e| format!("Não deu para ler {}: {e}", root.display()))?
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.is_dir() && !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(['.', '$'])))
-        .collect();
-    // o tempo é quase todo espera pelo git: uma thread por projeto
-    Ok(std::thread::scope(|s| {
-        let jobs: Vec<_> = dirs.iter().map(|d| s.spawn(|| read(d))).collect();
-        jobs.into_iter().map(|j| j.join().expect("leitura do projeto")).collect()
-    }))
+pub fn list(roots: &[PathBuf]) -> ProjectList {
+    let mut errors = Vec::new();
+    let dirs: Vec<PathBuf> = roots.iter().flat_map(|r| folders(r).unwrap_or_else(|e| { errors.push(e); Vec::new() })).collect();
+    ProjectList { projects: each(&dirs, read), errors }
 }
 
-/// Só aceita o nome de uma pasta que esteja direto na raiz.
-pub fn resolve(root: &Path, name: &str) -> Result<PathBuf, String> {
-    let mut parts = Path::new(name).components();
-    let single = matches!((parts.next(), parts.next()), (Some(Component::Normal(_)), None));
-    let path = root.join(name);
-    if single && path.is_dir() { Ok(path) } else { Err(format!("A pasta {name} não existe mais.")) }
+/// Pastas de projeto dentro da raiz.
+pub fn folders(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let entries = fs::read_dir(root).map_err(|e| format!("Não deu para ler {}: {e}", root.display()))?;
+    let visible = |p: &PathBuf| p.is_dir() && !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(['.', '$']));
+    Ok(entries.flatten().map(|e| e.path()).filter(visible).collect())
+}
+
+/// Uma thread por projeto: o tempo é quase todo espera pelo git.
+pub fn each<T: Send>(dirs: &[PathBuf], work: impl Fn(&Path) -> T + Sync) -> Vec<T> {
+    std::thread::scope(|s| {
+        let jobs: Vec<_> = dirs.iter().map(|d| s.spawn(|| work(d))).collect();
+        jobs.into_iter().map(|j| j.join().expect("leitura do projeto")).collect()
+    })
+}
+
+/// Só aceita uma pasta que esteja direto numa das raízes; o caminho vem da tela e não é confiável.
+pub fn resolve(roots: &[PathBuf], path: &str) -> Result<PathBuf, String> {
+    let path = Path::new(path);
+    let direct = matches!(path.components().next_back(), Some(Component::Normal(_)));
+    let known = path.parent().is_some_and(|p| roots.iter().any(|r| r == p));
+    if direct && known && path.is_dir() { Ok(path.to_path_buf()) } else { Err(format!("A pasta {} não existe mais.", path.display())) }
+}
+
+pub fn name(path: &Path) -> String {
+    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
 fn read(path: &Path) -> Project {
     let package = package(path);
     Project {
-        name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+        name: name(path),
         path: path.to_path_buf(),
         stack: stack(path, &package),
         scripts: scripts(&package),
@@ -88,18 +103,21 @@ fn scripts(package: &Value) -> Vec<Script> {
     all.filter_map(|(name, command)| Some(Script { name: name.clone(), command: command.as_str()?.to_string() })).collect()
 }
 
+pub fn has_script(path: &Path, script: &str) -> bool {
+    scripts(&package(path)).iter().any(|s| s.name == script)
+}
+
 /// Comando que roda o script, como `bun run dev`. O Termo digita isso no shell da aba: só passa script que
 /// existe no package.json e com nome que não tenha significado para o shell.
 pub fn script_command(path: &Path, script: &str) -> Result<[String; 3], String> {
-    let package = package(path);
-    if !scripts(&package).iter().any(|s| s.name == script) {
+    if !has_script(path, script) {
         return Err(format!("O script {script} não existe mais no package.json."));
     }
     let safe = |c: char| c.is_ascii_alphanumeric() || "_-.:/".contains(c);
     if script.starts_with('-') || !script.chars().all(safe) {
         return Err(format!("O nome do script {script} tem caracteres que não dá para rodar por aqui."));
     }
-    Ok([runner(path, &package), "run", script].map(str::to_string))
+    Ok([runner(path, &package(path)), "run", script].map(str::to_string))
 }
 
 fn runner(path: &Path, package: &Value) -> &'static str {
@@ -156,11 +174,11 @@ pub fn git(path: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 fn read_git(path: &Path) -> Result<Git, String> {
-    let (branch, dirty) = parse_status(&git(path, &["status", "--porcelain=v2", "--branch"])?);
+    let (branch, dirty) = parse_status(&git(path, &["status", "--porcelain=v2", "--branch", "--untracked-files=all"])?);
     let mut info = Git { branch, dirty, has_remote: !git(path, &["remote"])?.is_empty(), url: remote_url(path), ..Git::default() };
     // repositório sem nenhum commit: não há HEAD para consultar
     if git(path, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_ok() {
-        info.last_commit = parse_commit(&git(path, &["log", "-1", "--format=%ct %s"])?);
+        info.last_commit = Commit::parse(&git(path, &["log", "-1", "--format=%ct %s"])?);
         info.unpushed = git(path, &["rev-list", "--count", "HEAD", "--not", "--remotes"])?.parse().unwrap_or(0);
     }
     Ok(info)
@@ -171,9 +189,12 @@ fn parse_status(out: &str) -> (Option<String>, usize) {
     (branch.map(str::to_string), out.lines().filter(|l| !l.starts_with('#')).count())
 }
 
-fn parse_commit(out: &str) -> Option<Commit> {
-    let (time, subject) = out.split_once(' ').unwrap_or((out, ""));
-    Some(Commit { time: time.parse().ok()?, subject: subject.to_string() })
+impl Commit {
+    /// De `%ct %s`.
+    pub fn parse(out: &str) -> Option<Self> {
+        let (time, subject) = out.split_once(' ').unwrap_or((out, ""));
+        Some(Self { time: time.parse().ok()?, subject: subject.to_string() })
+    }
 }
 
 pub fn remote_url(path: &Path) -> Option<String> {
@@ -210,8 +231,8 @@ mod tests {
 
     #[test]
     fn commit_com_e_sem_assunto() {
-        assert_eq!(parse_commit("1700000000 fix: a b"), Some(Commit { time: 1700000000, subject: "fix: a b".into() }));
-        assert_eq!(parse_commit("1700000000"), Some(Commit { time: 1700000000, subject: String::new() }));
+        assert_eq!(Commit::parse("1700000000 fix: a b"), Some(Commit { time: 1700000000, subject: "fix: a b".into() }));
+        assert_eq!(Commit::parse("1700000000"), Some(Commit { time: 1700000000, subject: String::new() }));
     }
 
     #[test]
@@ -225,11 +246,13 @@ mod tests {
 
     #[test]
     fn resolve_so_aceita_pasta_direta() {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-        assert!(resolve(root, "src").is_ok());
-        for bad in ["..", ".", "", r"..\src", r"C:\Windows", "nao-existe"] {
-            assert!(resolve(root, bad).is_err(), "{bad}");
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let ok = |path: &Path| resolve(std::slice::from_ref(&root), path.to_str().unwrap()).is_ok();
+        assert!(ok(&root.join("src")));
+        for bad in ["..", ".", "", r"..\src", r"src\..\src", r"C:\Windows", "nao-existe", "Cargo.toml"] {
+            assert!(!ok(&root.join(bad)), "{bad}");
         }
+        assert!(!ok(Path::new("src")) && !ok(Path::new("")));
     }
 
     #[test]

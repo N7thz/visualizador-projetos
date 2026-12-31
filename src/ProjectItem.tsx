@@ -1,5 +1,17 @@
-import { Code, ExternalLink, Folder, ImagePlus, Play, SquareTerminal, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import {
+  Code,
+  EllipsisVertical,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Folder,
+  ImagePlus,
+  Pin,
+  PinOff,
+  SquareTerminal,
+  X,
+} from 'lucide-react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -7,22 +19,24 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Kbd } from '@/components/ui/kbd'
 import { TableCell, TableHead, TableRow } from '@/components/ui/table'
 import { toast } from '@/components/ui/toast'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import * as ipc from './ipc'
 import { ago, gitError, gitOf, matches, type Project, pendingText } from './projects'
+import { ScriptsMenu } from './ScriptsMenu'
+import { useImage } from './useImage'
 
-/** `view` é o leitor de código do próprio app. */
-export type OpenTarget = ipc.Target | 'view'
+/** `view` é o leitor de código do próprio app; `changes`, o mesmo leitor nas alterações. */
+export type OpenTarget = ipc.Target | 'view' | 'changes'
 
-const TARGETS: { id: OpenTarget; label: string; Icon: typeof Code }[] = [
-  { id: 'view', label: 'Ver código', Icon: Code },
-  { id: 'termo', label: 'Abrir no Termo', Icon: SquareTerminal },
+const TARGETS: { id: OpenTarget; label: string; Icon: typeof Code; shortcut?: string }[] = [
+  { id: 'view', label: 'Ver código', Icon: Code, shortcut: 'Enter' },
+  { id: 'termo', label: 'Abrir no Termo', Icon: SquareTerminal, shortcut: 'T' },
   { id: 'explorer', label: 'Abrir a pasta', Icon: Folder },
   { id: 'remote', label: 'Abrir o repositório no navegador', Icon: ExternalLink },
 ]
@@ -30,14 +44,27 @@ const TARGETS: { id: OpenTarget; label: string; Icon: typeof Code }[] = [
 export const showError = (title: string, error: unknown) =>
   toast.add({ title, description: String(error), type: 'error', priority: 'high', timeout: 10000 })
 
-type Item = { project: Project; onOpen: (name: string, target: OpenTarget) => void }
+export type Item = {
+  project: Project
+  running: ipc.Running[]
+  pinned: boolean
+  hidden: boolean
+  onOpen: (project: Project, target: OpenTarget) => void
+  onPin: (project: Project) => void
+  onHide: (project: Project) => void
+}
+/** Marca do item para a navegação por teclado, e o foco dele. */
+type Focus = { 'data-project': string; tabIndex: number }
+
+const FOCUS = 'outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring'
 
 /** Projeto como linha da lista. */
-export function ProjectRow({ project: p, onOpen }: Item) {
+export function ProjectRow({ focus, ...item }: Item & { focus: Focus }) {
+  const p = item.project
   return (
-    <TableRow className="h-11">
+    <TableRow {...focus} className={cn('h-11', FOCUS)}>
       <TableHead scope="row" className="truncate pl-4" title={p.path}>
-        {p.name}
+        <Name {...item} />
       </TableHead>
       <TableCell className="truncate text-muted-foreground" title={p.stack.join(', ')}>
         {p.stack.join(', ') || '–'}
@@ -46,28 +73,29 @@ export function ProjectRow({ project: p, onOpen }: Item) {
         <Branch project={p} />
       </TableCell>
       <TableCell>
-        <State project={p} />
+        <State {...item} />
       </TableCell>
       <TableCell>
         <LastCommit project={p} />
       </TableCell>
       <TableCell className="py-0 pr-4">
-        <OpenButtons project={p} onOpen={onOpen} />
+        <OpenButtons {...item} />
       </TableCell>
     </TableRow>
   )
 }
 
 /** Projeto como quadro da grade. */
-export function ProjectCard({ project: p, onOpen }: Item) {
+export function ProjectCard({ focus, ...item }: Item & { focus: Focus }) {
+  const p = item.project
   return (
-    <Card size="sm" className="h-full pt-0">
-      <Preview name={p.name} />
+    <Card {...focus} size="sm" className={cn('h-full pt-0', FOCUS)}>
+      <Preview project={p} />
       <CardHeader className="grid-cols-[auto_1fr] gap-x-3">
-        <ProjectIcon name={p.name} />
+        <ProjectIcon path={p.path} />
         <CardTitle className="min-w-0">
           <h2 className="truncate" title={p.path}>
-            {p.name}
+            <Name {...item} />
           </h2>
         </CardTitle>
         <CardDescription className="truncate" title={p.stack.join(', ')}>
@@ -75,63 +103,50 @@ export function ProjectCard({ project: p, onOpen }: Item) {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-1">
-        <State project={p} />
+        <State {...item} />
         {gitOf(p) && <Branch project={p} />}
         {p.git && <LastCommit project={p} />}
       </CardContent>
       <CardFooter className="mt-auto py-1">
-        <OpenButtons project={p} onOpen={onOpen} />
+        <OpenButtons {...item} />
       </CardFooter>
     </Card>
   )
 }
 
-/** URL da imagem do projeto; null enquanto carrega ou se não houver. Mude `version` para ler de novo. */
-function useProjectImage(name: string, kind: 'icon' | 'preview', version = 0) {
-  const [url, setUrl] = useState<string | null>(null)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: version só força a releitura
-  useEffect(() => {
-    let current: string | null = null
-    let active = true
-    ipc
-      .projectImage(name, kind)
-      .then((data) => {
-        if (!active) return
-        // o navegador reconhece os formatos pelo conteúdo, menos o SVG, que começa com "<"
-        const svg = new Uint8Array(data)[0] === 0x3c
-        current = data.byteLength ? URL.createObjectURL(new Blob([data], svg ? { type: 'image/svg+xml' } : {})) : null
-        setUrl(current)
-      })
-      .catch(() => active && setUrl(null))
-    return () => {
-      active = false
-      if (current) URL.revokeObjectURL(current)
-    }
-  }, [name, kind, version])
-  return [url, () => setUrl(null)] as const
+function Name({ project, pinned, hidden }: Item) {
+  return (
+    <>
+      {pinned && (
+        <Pin role="img" aria-label="Fixado" className="mr-1.5 inline size-3 fill-current text-muted-foreground" />
+      )}
+      {hidden && <EyeOff role="img" aria-label="Oculto" className="mr-1.5 inline size-3 text-muted-foreground" />}
+      {project.name}
+    </>
+  )
 }
 
-function ProjectIcon({ name }: { name: string }) {
-  const [url, clear] = useProjectImage(name, 'icon')
+function ProjectIcon({ path }: { path: string }) {
+  const { url, fail } = useImage(() => ipc.projectImage(path, 'icon'), path)
   return (
     <div className="row-span-2 flex size-9 items-center justify-center self-center text-muted-foreground">
-      {url ? <img src={url} alt="" className="size-full rounded-md object-contain" onError={clear} /> : <Folder />}
+      {url ? <img src={url} alt="" className="size-full rounded-md object-contain" onError={fail} /> : <Folder />}
     </div>
   )
 }
 
-function Preview({ name }: { name: string }) {
+function Preview({ project: { name, path } }: { project: Project }) {
   const [version, setVersion] = useState(0)
-  const [url, clear] = useProjectImage(name, 'preview', version)
+  const { url, fail } = useImage(() => ipc.projectImage(path, 'preview'), `${version}:${path}`)
   const reload = () => setVersion((v) => v + 1)
   const pick = () =>
     ipc
-      .pickPreview(name)
+      .pickPreview(path)
       .then((changed) => changed && reload())
       .catch((e) => showError(name, e))
   const remove = () =>
     ipc
-      .removePreview(name)
+      .removePreview(path)
       .then(reload)
       .catch((e) => showError(name, e))
   return (
@@ -144,7 +159,7 @@ function Preview({ name }: { name: string }) {
         onClick={pick}
       >
         {url ? (
-          <img src={url} alt="" className="size-full object-cover object-top" onError={clear} />
+          <img src={url} alt="" className="size-full object-cover object-top" onError={fail} />
         ) : (
           <>
             <ImagePlus data-icon="inline-start" />
@@ -168,19 +183,30 @@ function Preview({ name }: { name: string }) {
   )
 }
 
-function State({ project: p }: { project: Project }) {
+function State({ project: p, onOpen }: Item) {
   const git = gitOf(p)
   const error = gitError(p)
   const text = git ? pendingText(git) : error ? 'Erro no git' : 'Sem git'
+  const pending = matches(p, 'pending')
+  if (git && (git.dirty || git.unpushed)) {
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        className={cn(
+          '-ml-2 max-w-full justify-start self-start px-2 text-sm font-normal text-muted-foreground',
+          pending && 'text-warning hover:text-warning',
+        )}
+        title={`${text}: ver o que mudou`}
+        aria-label={`${text}: ver o que mudou em ${p.name}`}
+        onClick={() => onOpen(p, 'changes')}
+      >
+        <span className="truncate">{text}</span>
+      </Button>
+    )
+  }
   return (
-    <div
-      className={cn(
-        'truncate text-muted-foreground',
-        matches(p, 'pending') && 'text-warning',
-        error && 'text-destructive',
-      )}
-      title={error ?? text}
-    >
+    <div className={cn('truncate text-muted-foreground', error && 'text-destructive')} title={error ?? text}>
       {text}
     </div>
   )
@@ -222,10 +248,11 @@ function LastCommit({ project }: { project: Project }) {
   )
 }
 
-function OpenButtons({ project: p, onOpen }: Item) {
+function OpenButtons(item: Item) {
+  const { project: p, onOpen } = item
   return (
     <div className="flex">
-      {TARGETS.map(({ id, label, Icon }) => {
+      {TARGETS.map(({ id, label, Icon, shortcut }) => {
         const off = id === 'remote' && !gitOf(p)?.url
         const text = off ? 'Sem repositório remoto' : label
         return (
@@ -240,63 +267,50 @@ function OpenButtons({ project: p, onOpen }: Item) {
                   focusableWhenDisabled
                   className="text-muted-foreground aria-disabled:opacity-40"
                   aria-label={`${text}: ${p.name}`}
-                  onClick={() => onOpen(p.name, id)}
+                  onClick={() => onOpen(p, id)}
                 />
               }
             >
               <Icon />
             </TooltipTrigger>
-            <TooltipContent>{text}</TooltipContent>
+            <TooltipContent>
+              {text} {shortcut && <Kbd>{shortcut}</Kbd>}
+            </TooltipContent>
           </Tooltip>
         )
       })}
-      <Scripts project={p} />
+      <ScriptsMenu project={p} running={item.running} />
+      <MoreMenu {...item} />
     </div>
   )
 }
 
-/** Menu com os scripts do package.json; escolher um roda no Termo. */
-function Scripts({ project: p }: { project: Project }) {
-  const off = !p.scripts.length
-  const text = off ? 'Sem scripts no package.json' : 'Rodar script'
-  const run = (script: string) =>
-    ipc
-      .runScript(p.name, script)
-      .then(() => toast.add({ title: `${script} rodando no Termo`, description: p.name }))
-      .catch((e) => showError(p.name, e))
+function MoreMenu({ project: p, pinned, hidden, onPin, onHide }: Item) {
   return (
     <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <DropdownMenuTrigger
-              // continua focável para a dica explicar por que está desativado
-              disabled={off}
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  focusableWhenDisabled
-                  className="text-muted-foreground aria-disabled:opacity-40"
-                  aria-label={`${text}: ${p.name}`}
-                />
-              }
-            />
-          }
-        >
-          <Play />
-        </TooltipTrigger>
-        <TooltipContent>{text}</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align="end" className="no-scrollbar max-h-96 w-80">
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            className="text-muted-foreground"
+            aria-label={`Mais opções: ${p.name}`}
+            title="Mais opções"
+          />
+        }
+      >
+        <EllipsisVertical />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Rodar no Termo</DropdownMenuLabel>
-          {p.scripts.map((s) => (
-            <DropdownMenuItem key={s.name} title={s.command} onClick={() => run(s.name)}>
-              <span className="shrink-0">{s.name}</span>
-              <span className="truncate font-mono text-xs text-muted-foreground">{s.command}</span>
-            </DropdownMenuItem>
-          ))}
+          <DropdownMenuItem onClick={() => onPin(p)}>
+            {pinned ? <PinOff /> : <Pin />}
+            {pinned ? 'Soltar do topo' : 'Fixar no topo'}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => onHide(p)}>
+            {hidden ? <Eye /> : <EyeOff />}
+            {hidden ? 'Voltar a mostrar' : 'Ocultar da lista'}
+          </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>

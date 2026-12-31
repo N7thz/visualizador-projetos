@@ -1,90 +1,147 @@
-import { Folder, LayoutGrid, List, RefreshCw, Search, TriangleAlert } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { LayoutGrid, List, Plus, RefreshCw, ScanSearch, Search, TriangleAlert } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Kbd } from '@/components/ui/kbd'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
-import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Toaster } from '@/components/ui/toast'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { cn } from '@/lib/utils'
-import { CodeScreen } from './CodeScreen'
+import { CodeScreen, type Start } from './CodeScreen'
 import * as ipc from './ipc'
-import { type OpenTarget, ProjectCard, ProjectRow, showError } from './ProjectItem'
+import { NewProjectScreen } from './NewProjectScreen'
+import { OptionsMenu } from './OptionsMenu'
+import { type Item, type OpenTarget, showError } from './ProjectItem'
+import { ProjectList, type View } from './ProjectList'
 import { FILTERS, type Filter, matches, type Project, select } from './projects'
+import { SearchScreen } from './SearchScreen'
+import { useSavedList } from './saved'
 import { TitleBar } from './TitleBar'
 
-type View = 'list' | 'grid'
 const VIEWS = [
   { id: 'list', label: 'Ver em lista', Icon: List },
   { id: 'grid', label: 'Ver em quadros', Icon: LayoutGrid },
 ]
-const GRID = 'grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3 p-4'
-
-const COLUMNS = [
-  ['Projeto', 'w-[18%] pl-4'],
-  ['Stack', 'w-[12%]'],
-  ['Branch', 'w-[14%]'],
-  ['Pendências', 'w-52'],
-  ['Último commit', ''],
-  ['Abrir', 'w-48 pr-4'],
-]
+/** De quanto em quanto tempo procura scripts rodando, só com o app em uso. */
+const RUNNING_EVERY = 5000
 
 export function App() {
   const [projects, setProjects] = useState<Project[] | null>(null)
   const [loadError, setLoadError] = useState('')
+  /** pastas da lista que não abriram */
+  const [rootErrors, setRootErrors] = useState<string[]>([])
+  const [running, setRunning] = useState<ipc.Running[]>([])
   const [loading, setLoading] = useState(false)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [view, setView] = useState<View>(() => (localStorage.getItem('view') === 'grid' ? 'grid' : 'list'))
-  /** projeto aberto no leitor de código */
-  const [viewing, setViewing] = useState<string | null>(null)
-  const back = useCallback(() => setViewing(null), [])
+  const [pinned, togglePinned] = useSavedList('pinned')
+  const [hidden, toggleHidden] = useSavedList('hidden')
+  const [showHidden, setShowHidden] = useState(false)
+  /** busca em todos os projetos aberta */
+  const [searching, setSearching] = useState(false)
+  /** tela de projeto novo aberta */
+  const [creating, setCreating] = useState(false)
+  /** projeto aberto no leitor de código, por cima da lista ou da busca */
+  const [viewing, setViewing] = useState<{ project: Project; start?: Start } | null>(null)
+  const closeCode = useCallback(() => setViewing(null), [])
+  const closeSearch = useCallback(() => setSearching(false), [])
+  const closeNew = useCallback(() => setCreating(false), [])
+  const atHome = !viewing && !searching && !creating
   const search = useRef<HTMLInputElement>(null)
   const busy = useRef(false)
+  /** pediram outra leitura no meio de uma: o que está sendo lido pode já ter mudado */
+  const again = useRef(false)
 
   const load = useCallback(async () => {
+    again.current = busy.current
     if (busy.current) return
     busy.current = true
     setLoading(true)
-    try {
-      setProjects(await ipc.listProjects())
-      setLoadError('')
-    } catch (e) {
-      setLoadError(String(e))
-    }
+    do {
+      again.current = false
+      try {
+        const list = await ipc.listProjects()
+        setProjects(list.projects)
+        setRootErrors(list.errors)
+        setLoadError('')
+      } catch (e) {
+        setLoadError(String(e))
+      }
+    } while (again.current)
     busy.current = false
     setLoading(false)
   }, [])
 
   useEffect(() => {
     load()
-    const onKey = (e: KeyboardEvent) => {
-      const find = e.ctrlKey && ['f', 'k'].includes(e.key.toLowerCase())
-      if (!find && e.key !== 'F5') return
-      e.preventDefault()
-      if (find) search.current?.select()
-      else load()
-    }
     window.addEventListener('focus', load)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('focus', load)
-      window.removeEventListener('keydown', onKey)
-    }
+    return () => window.removeEventListener('focus', load)
   }, [load])
 
-  const open = (name: string, target: OpenTarget) => {
-    if (target === 'view') setViewing(name)
-    else ipc.openProject(name, target).catch((e) => showError(name, e))
+  /** onde estava o foco em cada tela coberta, para devolver ao voltar */
+  const focusBehind = useRef<HTMLElement[]>([])
+  const cover = useCallback(() => {
+    if (document.activeElement instanceof HTMLElement) focusBehind.current.push(document.activeElement)
+  }, [])
+  const openSearch = useCallback(() => {
+    cover()
+    setSearching(true)
+  }, [cover])
+  const openNew = useCallback(() => {
+    cover()
+    setCreating(true)
+  }, [cover])
+
+  useEffect(() => {
+    if (!atHome) return
+    const onKey = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase()
+      if (e.ctrlKey && e.shiftKey && key === 'f') openSearch()
+      else if (e.ctrlKey && key === 'n') openNew()
+      else if (e.ctrlKey && ['f', 'k'].includes(key)) search.current?.select()
+      else if (key === 'f5') load()
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [atHome, load, openSearch, openNew])
+
+  useEffect(() => {
+    if (!atHome) return
+    const check = () => {
+      if (!document.hasFocus()) return
+      // sem essa informação a lista continua útil: só não mostra o que está rodando
+      ipc
+        .runningScripts()
+        .then((next) => setRunning((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next)), console.error)
+    }
+    check()
+    const timer = setInterval(check, RUNNING_EVERY)
+    window.addEventListener('focus', check)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', check)
+    }
+  }, [atHome])
+
+  const depth = Number(!!viewing) + Number(searching) + Number(creating)
+  const lastDepth = useRef(depth)
+  useLayoutEffect(() => {
+    if (depth < lastDepth.current) focusBehind.current.pop()?.focus()
+    lastDepth.current = depth
+  }, [depth])
+
+  const openCode = (project: Project, start?: Start) => {
+    cover()
+    setViewing({ project, start })
   }
-  const openRoot = () => {
-    ipc.openRoot().catch((e) => showError('D:\\estudos', e))
+  const open = (project: Project, target: OpenTarget) => {
+    if (target === 'view') openCode(project)
+    else if (target === 'changes') openCode(project, { mode: 'changes' })
+    else ipc.openProject(project.path, target).catch((e) => showError(project.name, e))
   }
   const changeView = (next: View) => {
     setView(next)
@@ -96,194 +153,182 @@ export function App() {
     search.current?.focus()
   }
 
-  if (viewing) {
-    return (
-      <TooltipProvider delay={400}>
-        <Toaster>
-          <div className="flex h-full flex-col">
-            <TitleBar title={viewing} onBack={back} />
-            <CodeScreen name={viewing} onBack={back} onVsCode={() => open(viewing, 'vscode')} />
-          </div>
-        </Toaster>
-      </TooltipProvider>
-    )
-  }
-
-  const shown = projects && select(projects, query, filter)
+  const visible = projects?.filter((p) => showHidden || !hidden.includes(p.path)) ?? null
+  const shown = visible && select(visible, query, filter, pinned)
+  const itemOf = (project: Project): Item => ({
+    project,
+    running: running.filter((r) => r.path.toLowerCase() === project.path.toLowerCase()),
+    pinned: pinned.includes(project.path),
+    hidden: hidden.includes(project.path),
+    onOpen: open,
+    onPin: (p) => togglePinned(p.path),
+    onHide: (p) => toggleHidden(p.path),
+  })
 
   return (
     <TooltipProvider delay={400}>
       <Toaster>
         <div className="flex h-full flex-col">
-          <TitleBar title="Projetos">
-            <ToggleGroup
-              aria-label="Modo de visualização"
-              spacing={1}
-              value={[view]}
-              onValueChange={([next]) => next && changeView(next as View)}
-            >
-              {VIEWS.map(({ id, label, Icon }) => (
-                <Tooltip key={id}>
-                  <TooltipTrigger render={<ToggleGroupItem value={id} aria-label={label} />}>
-                    <Icon />
+          <TitleBar
+            title={
+              viewing?.project.name ??
+              (searching ? 'Buscar em todos os projetos' : creating ? 'Novo projeto' : 'Projetos')
+            }
+            onBack={viewing ? closeCode : searching ? closeSearch : creating ? closeNew : undefined}
+          >
+            {atHome && (
+              <>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={<Button variant="ghost" size="icon" onClick={openNew} aria-label="Novo projeto" />}
+                  >
+                    <Plus />
                   </TooltipTrigger>
-                  <TooltipContent>{label}</TooltipContent>
+                  <TooltipContent>
+                    Novo projeto <Kbd>Ctrl N</Kbd>
+                  </TooltipContent>
                 </Tooltip>
-              ))}
-            </ToggleGroup>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button variant="ghost" size="icon" onClick={load} aria-label="Atualizar" aria-busy={loading} />
-                }
-              >
-                {loading ? <Spinner /> : <RefreshCw />}
-              </TooltipTrigger>
-              <TooltipContent>
-                Atualizar <Kbd>F5</Kbd>
-              </TooltipContent>
-            </Tooltip>
-          </TitleBar>
-          <div className="flex items-center gap-3 border-b bg-card px-4 pt-1 pb-3">
-            <InputGroup className="flex-1">
-              <InputGroupAddon>
-                <Search aria-hidden />
-              </InputGroupAddon>
-              <InputGroupInput
-                ref={search}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
-                placeholder="Nome, stack ou branch"
-                aria-label="Buscar projetos"
-                spellCheck={false}
-              />
-              <InputGroupAddon align="inline-end">
-                <Kbd>Ctrl K</Kbd>
-              </InputGroupAddon>
-            </InputGroup>
-            <ToggleGroup
-              aria-label="Filtrar projetos"
-              spacing={1}
-              value={[filter]}
-              // clicar no filtro ativo devolve lista vazia: ele continua ativo
-              onValueChange={([next]) => next && setFilter(next as Filter)}
-            >
-              {(Object.keys(FILTERS) as Filter[]).map((f) => (
-                <ToggleGroupItem key={f} value={f}>
-                  {FILTERS[f]}
-                  <span className="text-muted-foreground tabular-nums">
-                    {projects ? projects.filter((p) => matches(p, f)).length : '–'}
-                  </span>
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </div>
-
-          {loadError && projects && (
-            <Alert variant="warning" className="mx-4 my-3 w-auto pr-36">
-              <TriangleAlert />
-              <AlertTitle>Não deu para atualizar; a lista pode estar antiga.</AlertTitle>
-              <AlertDescription>{loadError}</AlertDescription>
-              <AlertAction>
-                <Button variant="outline" size="sm" onClick={load}>
-                  Tentar de novo
-                </Button>
-              </AlertAction>
-            </Alert>
-          )}
-
-          <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {shown?.length ? (
-              <ScrollArea className="min-h-0 flex-1">
-                {view === 'grid' ? (
-                  <ul className={GRID}>
-                    {shown.map((p) => (
-                      <li key={p.name} className="min-w-0">
-                        <ProjectCard project={p} onOpen={open} />
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  // isolate: o cabeçalho fixo não pode cobrir a barra de rolagem
-                  <Table className="isolate table-fixed">
-                    <TableHeader>
-                      <TableRow>
-                        {COLUMNS.map(([label, className]) => (
-                          <TableHead
-                            key={label}
-                            // a borda da linha não acompanha o cabeçalho fixo; a sombra interna faz o papel dela
-                            className={cn(
-                              'sticky top-0 z-10 h-8 bg-background inset-shadow-[0_-1px_var(--border)]',
-                              className,
-                            )}
-                          >
-                            <span className="text-xs text-muted-foreground">{label}</span>
-                          </TableHead>
-                        ))}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {shown.map((p) => (
-                        <ProjectRow key={p.name} project={p} onOpen={open} />
-                      ))}
-                    </TableBody>
-                  </Table>
-                )}
-              </ScrollArea>
-            ) : shown ? (
-              projects?.length ? (
-                <Message
-                  title="Nada encontrado"
-                  text="Nenhum projeto combina com a busca e o filtro."
-                  action="Limpar busca e filtro"
-                  onAction={clear}
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={openSearch}
+                        aria-label="Buscar em todos os projetos"
+                      />
+                    }
+                  >
+                    <ScanSearch />
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Buscar em todos os projetos <Kbd>Ctrl Shift F</Kbd>
+                  </TooltipContent>
+                </Tooltip>
+                <ToggleGroup
+                  aria-label="Modo de visualização"
+                  spacing={1}
+                  value={[view]}
+                  onValueChange={([next]) => next && changeView(next as View)}
+                >
+                  {VIEWS.map(({ id, label, Icon }) => (
+                    <Tooltip key={id}>
+                      <TooltipTrigger render={<ToggleGroupItem value={id} aria-label={label} />}>
+                        <Icon />
+                      </TooltipTrigger>
+                      <TooltipContent>{label}</TooltipContent>
+                    </Tooltip>
+                  ))}
+                </ToggleGroup>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button variant="ghost" size="icon" onClick={load} aria-label="Atualizar" aria-busy={loading} />
+                    }
+                  >
+                    {loading ? <Spinner /> : <RefreshCw />}
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Atualizar <Kbd>F5</Kbd>
+                  </TooltipContent>
+                </Tooltip>
+                <OptionsMenu
+                  hiddenCount={projects?.filter((p) => hidden.includes(p.path)).length ?? 0}
+                  showHidden={showHidden}
+                  onShowHidden={setShowHidden}
+                  onRootsChange={load}
                 />
-              ) : (
-                <Message
-                  title="Nenhum projeto"
-                  text="A pasta D:\estudos está vazia."
-                  action="Abrir pasta"
-                  onAction={openRoot}
-                />
-              )
-            ) : loadError ? (
-              <Message title="Não deu para ler os projetos" text={loadError} action="Tentar de novo" onAction={load} />
-            ) : (
-              <div className={view === 'grid' ? GRID : 'pt-8'} role="status" aria-label="Carregando projetos">
-                {Array.from({ length: 12 }, (_, i) =>
-                  view === 'grid' ? (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: quadros iguais, sem identidade própria
-                    <Skeleton key={i} className="h-78 rounded-xl" />
-                  ) : (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: linhas iguais, sem identidade própria
-                    <div key={i} className="flex h-11 items-center border-b px-4">
-                      <Skeleton className="h-4 w-full" />
-                    </div>
-                  ),
-                )}
-              </div>
+              </>
             )}
-          </main>
+          </TitleBar>
+          {/* as telas cobertas continuam montadas, para guardar a busca, a rolagem e o foco */}
+          <div hidden={!atHome} className="flex min-h-0 flex-1 flex-col [&[hidden]]:hidden">
+            <div className="flex items-center gap-3 border-b bg-card px-4 pt-1 pb-3">
+              <InputGroup className="flex-1">
+                <InputGroupAddon>
+                  <Search aria-hidden />
+                </InputGroupAddon>
+                <InputGroupInput
+                  ref={search}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setQuery('')
+                    else if (e.key === 'ArrowDown') document.querySelector<HTMLElement>('[data-project]')?.focus()
+                    else return
+                    e.preventDefault()
+                  }}
+                  placeholder="Nome, stack ou branch"
+                  aria-label="Buscar projetos"
+                  spellCheck={false}
+                />
+                <InputGroupAddon align="inline-end">
+                  <Kbd>Ctrl K</Kbd>
+                </InputGroupAddon>
+              </InputGroup>
+              <ToggleGroup
+                aria-label="Filtrar projetos"
+                spacing={1}
+                value={[filter]}
+                // clicar no filtro ativo devolve lista vazia: ele continua ativo
+                onValueChange={([next]) => next && setFilter(next as Filter)}
+              >
+                {(Object.keys(FILTERS) as Filter[]).map((f) => (
+                  <ToggleGroupItem key={f} value={f}>
+                    {FILTERS[f]}
+                    <span className="text-muted-foreground tabular-nums">
+                      {visible ? visible.filter((p) => matches(p, f)).length : '–'}
+                    </span>
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
+
+            {(loadError || rootErrors.length > 0) && projects && (
+              <Alert variant="warning" className="mx-4 my-3 w-auto pr-36">
+                <TriangleAlert />
+                <AlertTitle>
+                  {loadError ? 'Não deu para atualizar; a lista pode estar antiga.' : 'Uma pasta da lista não abriu.'}
+                </AlertTitle>
+                <AlertDescription>{loadError || rootErrors.join(' ')}</AlertDescription>
+                <AlertAction>
+                  <Button variant="outline" size="sm" onClick={load}>
+                    Tentar de novo
+                  </Button>
+                </AlertAction>
+              </Alert>
+            )}
+            <ProjectList
+              shown={shown}
+              anyProject={!!visible?.length}
+              loadError={loadError}
+              view={view}
+              itemOf={itemOf}
+              onReload={load}
+              onClear={clear}
+            />
+          </div>
+          {creating && <NewProjectScreen projects={projects ?? []} onBack={closeNew} />}
+          {searching && (
+            <div hidden={!!viewing} className="flex min-h-0 flex-1 flex-col [&[hidden]]:hidden">
+              <SearchScreen
+                projects={visible ?? []}
+                active={!viewing}
+                onBack={closeSearch}
+                onOpen={(project, path, line) => openCode(project, { mode: 'file', path, line })}
+              />
+            </div>
+          )}
+          {viewing && (
+            <CodeScreen
+              project={viewing.project}
+              start={viewing.start}
+              onBack={closeCode}
+              onVsCode={() => open(viewing.project, 'vscode')}
+            />
+          )}
         </div>
       </Toaster>
     </TooltipProvider>
-  )
-}
-
-function Message(props: { title: string; text: string; action: string; onAction: () => void }) {
-  return (
-    <Empty>
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <Folder />
-        </EmptyMedia>
-        <EmptyTitle>{props.title}</EmptyTitle>
-        <EmptyDescription>{props.text}</EmptyDescription>
-      </EmptyHeader>
-      <EmptyContent>
-        <Button onClick={props.onAction}>{props.action}</Button>
-      </EmptyContent>
-    </Empty>
   )
 }

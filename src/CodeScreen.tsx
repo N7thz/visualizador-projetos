@@ -1,59 +1,94 @@
-import { FileQuestion, Search, TriangleAlert } from 'lucide-react'
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { Search } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Kbd } from '@/components/ui/kbd'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Skeleton } from '@/components/ui/skeleton'
-import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { CodeView } from './code/CodeView'
+import { ChangesList, firstChange } from './ChangesList'
+import { DiffPane, FilePane } from './FilePane'
 import { FileTree } from './FileTree'
 import { buildTree, findFiles, findReadme, parents, splitPath } from './files'
 import * as ipc from './ipc'
+import { Hint, Loading, Notice, Result } from './pieces'
+import type { Project } from './projects'
 
-const MODES = { names: 'Nomes', content: 'Conteúdo' }
+const MODES = { names: 'Nomes', content: 'Conteúdo', changes: 'Alterações' }
+const PLACEHOLDERS = { names: 'Buscar arquivo', content: 'Buscar no código', changes: 'Filtrar alterações' }
 type Mode = keyof typeof MODES
 const MAX_NAMES = 200
 
-type Opened = { path: string; line?: number }
+/** O que aparece à direita: um arquivo, o diff dele ou o de um commit. */
+export type Opened =
+  | { kind: 'file'; path: string; line?: number }
+  | { kind: 'change'; path: string; deleted: boolean }
+  | { kind: 'commit'; hash: string; subject: string }
 type OnOpen = (path: string, line?: number) => void
 
-export function CodeScreen({ name, onBack, onVsCode }: { name: string; onBack: () => void; onVsCode: () => void }) {
+/** Por onde o leitor começa; sem nada, pelo README. */
+export type Start = { mode: 'changes' } | { mode: 'file'; path: string; line: number }
+
+type Props = { project: Project; start?: Start; onBack: () => void; onVsCode: () => void }
+
+export function CodeScreen({ project, start, onBack, onVsCode }: Props) {
+  const { name, path: id } = project
   const [list, setList] = useState<ipc.FileList | null>(null)
   const [listError, setListError] = useState('')
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const [expanded, setExpanded] = useState<Set<string>>(
+    () => new Set(start?.mode === 'file' ? parents(start.path) : []),
+  )
   const [query, setQuery] = useState('')
-  const [mode, setMode] = useState<Mode>('names')
-  const [opened, setOpened] = useState<Opened | null>(null)
+  const [mode, setMode] = useState<Mode>(start?.mode === 'changes' ? 'changes' : 'names')
+  const [opened, setOpened] = useState<Opened | null>(
+    start?.mode === 'file' ? { kind: 'file', path: start.path, line: start.line } : null,
+  )
+  const [changes, setChanges] = useState<ipc.Changes | null>(null)
+  const [changesError, setChangesError] = useState('')
   /** muda para reler tudo do disco */
   const [version, setVersion] = useState(0)
   const search = useRef<HTMLInputElement>(null)
   const reload = useCallback(() => setVersion((v) => v + 1), [])
 
   const open: OnOpen = (path, line) => {
-    setOpened({ path, line })
+    setOpened({ kind: 'file', path, line })
     setExpanded((old) => new Set([...old, ...parents(path)]))
   }
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: version só força a releitura
   useEffect(() => {
     let active = true
-    ipc.projectFiles(name).then(
+    ipc.projectFiles(id).then(
       (next) => {
         if (!active) return
         setList(next)
         setListError('')
         const readme = findReadme(next.files)
-        if (readme) setOpened((old) => old ?? { path: readme })
+        if (readme && start?.mode !== 'changes') setOpened((old) => old ?? { kind: 'file', path: readme })
       },
       (e) => active && setListError(String(e)),
     )
     return () => {
       active = false
     }
-  }, [name, version])
+  }, [id, version])
+
+  const showChanges = mode === 'changes'
+  // biome-ignore lint/correctness/useExhaustiveDependencies: version só força a releitura
+  useEffect(() => {
+    if (!showChanges) return
+    let active = true
+    ipc.projectChanges(id).then(
+      (next) => {
+        if (!active) return
+        setChanges(next)
+        setChangesError('')
+        setOpened((old) => old ?? firstChange(next))
+      },
+      (e) => active && setChangesError(String(e)),
+    )
+    return () => {
+      active = false
+    }
+  }, [id, version, showChanges])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -67,6 +102,7 @@ export function CodeScreen({ name, onBack, onVsCode }: { name: string; onBack: (
     return () => window.removeEventListener('keydown', onKey)
   }, [onBack, reload])
 
+  const selected = opened?.kind === 'file' ? opened.path : undefined
   const tree = useMemo(() => buildTree(list?.files ?? []), [list])
   const toggle = (path: string) =>
     setExpanded((old) => {
@@ -75,7 +111,7 @@ export function CodeScreen({ name, onBack, onVsCode }: { name: string; onBack: (
       return next
     })
 
-  if (list && !list.files.length) {
+  if (list && !list.files.length && !showChanges) {
     return <Notice title="Nenhum arquivo" text={`Não há arquivos em ${name}.`} action="Voltar" onAction={onBack} />
   }
   return (
@@ -95,7 +131,7 @@ export function CodeScreen({ name, onBack, onVsCode }: { name: string; onBack: (
                 e.preventDefault()
                 setQuery('')
               }}
-              placeholder={mode === 'names' ? 'Buscar arquivo' : 'Buscar no código'}
+              placeholder={PLACEHOLDERS[mode]}
               aria-label="Buscar no projeto"
               spellCheck={false}
             />
@@ -110,92 +146,60 @@ export function CodeScreen({ name, onBack, onVsCode }: { name: string; onBack: (
             value={[mode]}
             onValueChange={([next]) => next && setMode(next as Mode)}
           >
-            {(Object.keys(MODES) as Mode[]).map((m) => (
-              <ToggleGroupItem key={m} value={m}>
-                {MODES[m]}
-              </ToggleGroupItem>
-            ))}
+            {(Object.keys(MODES) as Mode[])
+              .filter((m) => m !== 'changes' || project.git)
+              .map((m) => (
+                <ToggleGroupItem key={m} value={m}>
+                  {MODES[m]}
+                </ToggleGroupItem>
+              ))}
           </ToggleGroup>
         </div>
-        {listError ? (
+        {showChanges ? (
+          changesError ? (
+            <Notice
+              title="Não deu para ver as alterações"
+              text={changesError}
+              action="Tentar de novo"
+              onAction={reload}
+            />
+          ) : !changes ? (
+            <Loading label="Carregando alterações" />
+          ) : (
+            <ScrollArea className="min-h-0 flex-1">
+              <ChangesList changes={changes} query={query} opened={opened} onOpen={setOpened} />
+            </ScrollArea>
+          )
+        ) : listError ? (
           <Notice title="Não deu para listar os arquivos" text={listError} action="Tentar de novo" onAction={reload} />
         ) : !list ? (
           <Loading label="Carregando arquivos" />
         ) : (
           <ScrollArea className="min-h-0 flex-1">
             {!query.trim() ? (
-              <FileTree nodes={tree} expanded={expanded} selected={opened?.path} onToggle={toggle} onOpen={open} />
+              <FileTree nodes={tree} expanded={expanded} selected={selected} onToggle={toggle} onOpen={open} />
             ) : mode === 'names' ? (
-              <NameResults files={list.files} query={query} selected={opened?.path} onOpen={open} />
+              <NameResults files={list.files} query={query} selected={selected} onOpen={open} />
             ) : (
-              <ContentResults name={name} query={query.trim()} version={version} onOpen={open} />
+              <ContentResults project={id} query={query.trim()} version={version} onOpen={open} />
             )}
             {list.truncated && <Hint>Projeto grande: só os primeiros {list.files.length} arquivos aparecem.</Hint>}
           </ScrollArea>
         )}
       </nav>
-      {opened ? (
-        <FilePane name={name} opened={opened} version={version} onRetry={reload} onVsCode={onVsCode} />
-      ) : (
-        <Notice title="Escolha um arquivo" text="Clique num arquivo à esquerda para ler o código." />
-      )}
-    </div>
-  )
-}
-
-function FilePane(props: { name: string; opened: Opened; version: number; onRetry: () => void; onVsCode: () => void }) {
-  const { name, opened, version, onRetry, onVsCode } = props
-  // o arquivo anterior fica na tela até o novo chegar
-  const [shown, setShown] = useState<{ path: string; content?: ipc.FileContent; error?: string } | null>(null)
-  const [loading, setLoading] = useState(false)
-  const { path } = opened
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: version só força a releitura
-  useEffect(() => {
-    let active = true
-    setLoading(true)
-    ipc
-      .readFile(name, path)
-      .then(
-        (content) => active && setShown({ path, content }),
-        (e) => active && setShown({ path, error: String(e) }),
-      )
-      .finally(() => active && setLoading(false))
-    return () => {
-      active = false
-    }
-  }, [name, path, version])
-
-  const content = shown?.content
-  return (
-    <section aria-label={`Arquivo ${path}`} className="flex min-w-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b px-4">
-        <h2 className="truncate font-mono text-xs text-muted-foreground" title={path}>
-          {path}
-        </h2>
-        {loading && shown && <Spinner />}
-      </div>
-      {!shown ? (
-        <Loading label="Carregando arquivo" />
-      ) : shown.error ? (
-        <Notice title="Não deu para ler o arquivo" text={shown.error} action="Tentar de novo" onAction={onRetry} />
-      ) : content?.kind === 'text' ? (
-        content.text ? (
-          <div className="min-h-0 flex-1">
-            <CodeView path={shown.path} text={content.text} line={shown.path === path ? opened.line : undefined} />
-          </div>
-        ) : (
-          <Notice title="Arquivo vazio" text="Este arquivo não tem conteúdo." />
-        )
+      {opened?.kind === 'file' ? (
+        <FilePane project={id} opened={opened} version={version} onRetry={reload} onVsCode={onVsCode} onOpen={open} />
+      ) : opened ? (
+        <DiffPane project={id} opened={opened} version={version} onRetry={reload} onOpenFile={open} />
       ) : (
         <Notice
-          title={content?.kind === 'large' ? 'Arquivo grande demais' : 'Não dá para mostrar este arquivo'}
-          text={content?.kind === 'large' ? 'Aqui só abrem arquivos de até 1 MB.' : 'Ele não é um arquivo de texto.'}
-          action="Abrir projeto no VS Code"
-          onAction={onVsCode}
+          title={showChanges ? 'Nada para comparar' : 'Escolha um arquivo'}
+          text={
+            showChanges ? 'As alterações do projeto aparecem aqui.' : 'Clique num arquivo à esquerda para ler o código.'
+          }
         />
       )}
-    </section>
+    </div>
   )
 }
 
@@ -226,8 +230,8 @@ function NameResults(props: { files: string[]; query: string; selected?: string;
   )
 }
 
-function ContentResults(props: { name: string; query: string; version: number; onOpen: OnOpen }) {
-  const { name, query, version, onOpen } = props
+function ContentResults(props: { project: string; query: string; version: number; onOpen: OnOpen }) {
+  const { project, query, version, onOpen } = props
   const [result, setResult] = useState<ipc.SearchResult | null>(null)
   const [error, setError] = useState('')
   const short = query.length < 2
@@ -238,7 +242,7 @@ function ContentResults(props: { name: string; query: string; version: number; o
     let active = true
     // espera a pessoa parar de digitar
     const timer = setTimeout(() => {
-      ipc.searchCode(name, query).then(
+      ipc.searchCode(project, query).then(
         (next) => {
           if (!active) return
           setResult(next)
@@ -251,7 +255,7 @@ function ContentResults(props: { name: string; query: string; version: number; o
       active = false
       clearTimeout(timer)
     }
-  }, [name, query, short, version])
+  }, [project, query, short, version])
 
   if (short) return <Hint>Escreva pelo menos 2 letras.</Hint>
   if (error) return <Hint>Não deu para buscar: {error}</Hint>
@@ -259,71 +263,30 @@ function ContentResults(props: { name: string; query: string; version: number; o
   if (!result.matches.length) return <Hint>Nada encontrado no código.</Hint>
   return (
     <>
-      <ul>
-        {result.matches.map((m, i) => (
-          <li key={`${m.path}:${m.line}`}>
-            {m.path !== result.matches[i - 1]?.path && (
-              <div className="truncate px-3 pt-3 pb-1 text-xs text-muted-foreground" title={m.path}>
-                {m.path}
-              </div>
-            )}
-            <Result title={`${m.path}:${m.line}`} onClick={() => onOpen(m.path, m.line)}>
-              <span className="w-full truncate font-mono text-xs">
-                <span className="text-muted-foreground">{m.line}</span> {m.text}
-              </span>
-            </Result>
-          </li>
-        ))}
-      </ul>
+      <MatchList matches={result.matches} onOpen={onOpen} />
       {result.truncated && <Hint>Há mais resultados. Escreva mais para filtrar.</Hint>}
     </>
   )
 }
 
-function Result(props: { current?: boolean; title: string; onClick: () => void; children: ReactNode }) {
+/** Linhas encontradas, com o caminho do arquivo antes do primeiro resultado dele. */
+export function MatchList({ matches, onOpen }: { matches: ipc.Match[]; onOpen: OnOpen }) {
   return (
-    <Button
-      variant={props.current ? 'secondary' : 'ghost'}
-      className="h-auto w-full flex-col items-start gap-0 rounded-none px-3 py-1 text-left font-normal focus-visible:ring-inset"
-      aria-current={props.current || undefined}
-      title={props.title}
-      onClick={props.onClick}
-    >
-      {props.children}
-    </Button>
-  )
-}
-
-const Hint = ({ children }: { children: ReactNode }) => (
-  <p role="status" className="p-3 text-xs wrap-anywhere text-muted-foreground">
-    {children}
-  </p>
-)
-
-function Loading({ label }: { label: string }) {
-  return (
-    <div role="status" aria-label={label} className="flex flex-col gap-3 p-3">
-      <Skeleton className="h-4 w-3/4" />
-      <Skeleton className="h-4 w-1/2" />
-      <Skeleton className="h-4 w-2/3" />
-      <Skeleton className="h-4 w-1/3" />
-    </div>
-  )
-}
-
-function Notice(props: { title: string; text: string; action?: string; onAction?: () => void }) {
-  return (
-    <Empty>
-      <EmptyHeader>
-        <EmptyMedia variant="icon">{props.action ? <TriangleAlert /> : <FileQuestion />}</EmptyMedia>
-        <EmptyTitle>{props.title}</EmptyTitle>
-        <EmptyDescription className="wrap-anywhere">{props.text}</EmptyDescription>
-      </EmptyHeader>
-      {props.action && (
-        <EmptyContent>
-          <Button onClick={props.onAction}>{props.action}</Button>
-        </EmptyContent>
-      )}
-    </Empty>
+    <ul>
+      {matches.map((m, i) => (
+        <li key={`${m.path}:${m.line}`}>
+          {m.path !== matches[i - 1]?.path && (
+            <div className="truncate px-3 pt-3 pb-1 text-xs text-muted-foreground" title={m.path}>
+              {m.path}
+            </div>
+          )}
+          <Result title={`${m.path}:${m.line}`} onClick={() => onOpen(m.path, m.line)}>
+            <span className="w-full truncate font-mono text-xs">
+              <span className="text-muted-foreground">{m.line}</span> {m.text}
+            </span>
+          </Result>
+        </li>
+      ))}
+    </ul>
   )
 }

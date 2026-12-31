@@ -1,0 +1,109 @@
+.markdown {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+
+  & > :first-child {
+    margin-top: 0;
+  }
+
+  & :is(h1, h2, h3, h4, h5, h6) {
+    margin: 1.75em 0 0.6em;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  & h1 {
+    font-size: 1.6rem;
+  }
+
+  & h2 {
+    font-size: 1.25rem;
+  }
+
+  & h3 {
+    font-size: 1.05rem;
+  }
+
+  & :is(p, ul, ol, pre, table, blockquote) {
+    margin: 0.8em 0;
+  }
+
+  & :is(ul, ol) {
+    padding-left: 1.5em;
+    list-style: disc;
+  }
+
+  & ol {
+    list-style: decimal;
+  }
+
+  & li {
+    margin: 0.25em 0;
+  }
+
+  & li:has(> input) {
+    list-style: none;
+  }
+
+  & a {
+    color: var(--code-title);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  & code {
+    padding: 0.1em 0.35em;
+    border-radius: var(--radius-sm);
+    background: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+  }
+
+  & pre {
+    overflow-x: auto;
+    padding: 0.8em 1em;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--card);
+    line-height: 1.5;
+    scrollbar-width: thin;
+  }
+
+  & pre code {
+    padding: 0;
+    background: none;
+  }
+
+  & blockquote {
+    padding-left: 1em;
+    border-left: 2px solid var(--border);
+    color: var(--muted-foreground);
+  }
+
+  & table {
+    display: block;
+    overflow-x: auto;
+    border-collapse: collapse;
+    scrollbar-width: thin;
+  }
+
+  & :is(th, td) {
+    padding: 0.4em 0.8em;
+    border: 1px solid var(--border);
+    text-align: left;
+  }
+
+  & hr {
+    margin: 1.5em 0;
+    border-color: var(--border);
+  }
+
+  & img {
+    max-width: 100%;
+    border-radius: var(--radius-md);
+  }
+
+  & .missing {
+    color: var(--muted-foreground);
+  }
+}

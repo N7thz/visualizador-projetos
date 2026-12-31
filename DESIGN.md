@@ -69,6 +69,13 @@ Os componentes são do shadcn (`src/components/ui`). A tabela usa os nomes do es
 - 2026-12-30 — Todo arquivo de texto sai colorido, sem limite além de 1 MB. JS e TS usam o Lezer, porque o highlight.js perdia a cor no meio de JSX. "Ver código" ocupa o lugar do botão do VS Code; o VS Code fica só no aviso de arquivo que não dá para mostrar.
 - 2026-12-31 — Tema global (interface e código), escolhido na barra superior com busca: Padrão, Sistema e todos os temas do Termo, inclusive a galeria TerminalSplash. A tabela acima vale para o Padrão. Substitui "só tema escuro". Cor com pouco contraste é ajustada até passar em AA.
 - 2026-12-31 — Scripts do package.json num menu por projeto; clicar roda numa aba nova do Termo. O app continua sem alterar arquivos por conta própria.
+- 2026-12-31 — Ligaduras da JetBrains Mono ligadas no leitor de código (`=>`, `!==`, `<=`); copiar continua dando o texto original.
+- 2026-12-31 — Clicar nas pendências abre o leitor na aba Alterações, com o diff e os commits sem push. Só leitura: commit e push ficam no Termo.
+- 2026-12-31 — Verde (`--code-string`) marca linha nova e script rodando; vermelho, linha apagada. Sempre com sinal ou texto junto.
+- 2026-12-31 — Script que pode mexer em banco, servidor ou publicação pede confirmação; os outros rodam no clique.
+- 2026-12-31 — Fixar e ocultar ficam no menu ⋮ de cada projeto; pastas e ocultos, no menu de opções da barra.
+- 2026-12-31 — Teclado na lista: setas andam, Enter abre o código, T o Termo, A as alterações e S os scripts.
+- 2026-12-31 — Projeto novo só gera o prompt, montado ao vivo ao lado das escolhas; o app não cria pastas. As opções vêm das stacks mais usadas em `D:\estudos`.
 
 ## Open questions
 

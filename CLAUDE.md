@@ -1,6 +1,6 @@
 # Visualizador de Projetos: regras para quem trabalha neste repositório
 
-App desktop para Windows que lista os projetos de `D:\estudos`, somente leitura: Tauri 2 (Rust, `src-tauri/`) e
+App desktop para Windows que lista os projetos de `D:\estudos` (e de outras pastas escolhidas no app), somente leitura: Tauri 2 (Rust, `src-tauri/`) e
 React 19 (`src/`). O DESIGN.md tem as regras visuais e as decisões. Estas regras seguem as do Termo.
 
 ## Validar
@@ -24,7 +24,12 @@ React 19 (`src/`). O DESIGN.md tem as regras visuais e as decisões. Estas regra
 - **Temas**: `src/theme/`. O `themes.json` é gerado dos temas do Termo com `bun run temas`; não edite à mão. O Padrão está no
   `src/styles.css`.
 - **Scripts dos projetos**: `script_command` em `src-tauri/src/projects.rs` e `run_script` em `main.rs`.
-- **Pasta listada**: `ROOT` em `src-tauri/src/projects.rs`.
+- **Novo projeto**: opções de stack e texto do prompt em `src/newProject.ts`; tela em `src/NewProjectScreen.tsx`.
+- **Alterações e diff**: `src-tauri/src/changes.rs`, `src/ChangesList.tsx` e `src/code/DiffView.tsx`.
+- **Markdown**: `src/code/Markdown.tsx`; HTML embutido é ignorado e link nunca navega a janela do app.
+- **Scripts rodando**: `src-tauri/src/running.rs`, pelos processos. Os que pedem confirmação: `isRisky` em `src/projects.ts`.
+- **Pastas listadas**: `src-tauri/src/roots.rs` (`pastas.json` na configuração do app; a padrão é `D:\estudos`).
+- **Telas**: `src/App.tsx` empilha lista, busca global e leitor; a coberta continua montada para guardar rolagem e foco.
 
 ## Interface
 
@@ -42,7 +47,7 @@ React 19 (`src/`). O DESIGN.md tem as regras visuais e as decisões. Estas regra
 
 - O app nunca altera os projetos: git só com comandos de leitura e `--no-optional-locks`.
 - Dado que vem de fora (nome de pasta, remoto do git) nunca chega a um sink privilegiado sem validação: só abre pasta
-  que está direto na raiz, e do remoto só sai URL https sem credencial.
+  que está direto numa das pastas da lista, e do remoto só sai URL https sem credencial.
 - O leitor só lê arquivo que, depois de seguir links, continue dentro do projeto e fora do `.git`.
 - Programa externo recebe o caminho como argumento, nunca por uma linha de shell. O `termo run` digita o comando no shell:
   só vai para ele script que existe no package.json e com nome de caracteres seguros.

@@ -46,3 +46,22 @@ export function findFiles(files: string[], query: string) {
 }
 
 export const findReadme = (files: string[]) => files.find((f) => /^readme(\.\w+)?$/i.test(f))
+
+/** Caminho no projeto para um link relativo do arquivo `from`; null se sair do projeto ou não for um caminho. */
+export function resolveLink(from: string, href: string) {
+  if (/^([a-z][a-z\d+.-]*:|\/\/|#|$)/i.test(href)) return null
+  let clean = href.replace(/[?#].*$/, '')
+  try {
+    clean = decodeURIComponent(clean)
+  } catch {
+    // "%" solto no nome do arquivo: vale como está
+  }
+  const parts = clean.startsWith('/') ? [] : splitPath(from).dir.split('/').filter(Boolean)
+  for (const part of clean.split('/')) {
+    if (part === '..') {
+      if (!parts.length) return null
+      parts.pop()
+    } else if (part && part !== '.') parts.push(part)
+  }
+  return parts.join('/') || null
+}

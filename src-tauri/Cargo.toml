@@ -13,6 +13,7 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 # a ordem dos scripts é a do package.json
 serde_json = { version = "1", features = ["preserve_order"] }
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 
 [profile.release]
 strip = true

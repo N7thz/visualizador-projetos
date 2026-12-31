@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { ago, type Git, type Project, pendingText, select } from './projects'
+import { ago, type Git, isRisky, type Project, pendingText, select } from './projects'
 
 const git = (g: Partial<Git> = {}): Project['git'] => ({
   Ok: { branch: 'main', dirty: 0, unpushed: 0, has_remote: true, url: null, last_commit: null, ...g },
@@ -49,4 +49,19 @@ test('tempo relativo', () => {
   expect(ago(0, 86400)).toBe('ontem')
   expect(ago(0, 86400 * 3)).toBe('há 3 dias')
   expect(ago(2000, 1000)).toBe('agora')
+})
+
+test('fixados vêm primeiro', () => {
+  expect(names(select(list, '', 'all', ['solta', 'velho']))).toEqual(['velho', 'solta', 'novo', 'local', 'quebrado'])
+})
+
+test('scripts que pedem confirmação', () => {
+  const risky = (name: string, command = '') => isRisky({ name, command })
+  for (const name of ['db:migrate', 'deploy', 'db:reset', 'release', 'db_push', 'predeploy:x deploy']) {
+    expect(risky(name)).toBe(true)
+  }
+  expect(risky('build', 'prisma migrate deploy && next build')).toBe(true)
+  for (const name of ['dev', 'build', 'test', 'presets', 'typecheck', 'seeded', 'dropdown']) {
+    expect(risky(name)).toBe(false)
+  }
 })

@@ -2,13 +2,15 @@ use crate::projects::{git, git_command};
 use serde::Serialize;
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
 
 const MAX_FILES: usize = 20_000;
-const MAX_MATCHES: usize = 500;
+pub const MAX_MATCHES: usize = 500;
 const MAX_LINE: usize = 300;
-const MAX_BYTES: u64 = 1024 * 1024;
+pub const MAX_BYTES: u64 = 1024 * 1024;
+const MAX_IMAGE: u64 = 20 * 1024 * 1024;
+const IMAGES: [&str; 8] = ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico"];
 /// Pastas puladas quando não há git para dizer o que ignorar.
 const SKIP: [&str; 8] = [".git", "node_modules", "target", "dist", "build", ".next", ".venv", "__pycache__"];
 
@@ -22,6 +24,8 @@ pub struct FileList {
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Content {
     Text { text: String },
+    /// os bytes vêm por `image`
+    Image,
     Binary,
     Large,
 }
@@ -37,6 +41,12 @@ pub struct Match {
 pub struct SearchResult {
     matches: Vec<Match>,
     truncated: bool,
+}
+
+impl SearchResult {
+    pub fn is_empty(&self) -> bool {
+        self.matches.is_empty()
+    }
 }
 
 /// Arquivos do projeto, sem os ignorados pelo git; caminhos relativos com "/".
@@ -77,8 +87,8 @@ fn walk(dir: &Path, prefix: &str, files: &mut Vec<String>) -> Result<(), String>
     Ok(())
 }
 
-/// Lê um arquivo de dentro do projeto; o caminho vem da tela e não é confiável.
-pub fn read(project: &Path, path: &str) -> Result<Content, String> {
+/// Arquivo de dentro do projeto; o caminho vem da tela e não é confiável.
+fn locate(project: &Path, path: &str) -> Result<PathBuf, String> {
     let refused = || format!("O caminho {path} não é permitido.");
     let relative = Path::new(path);
     if path.is_empty() || !relative.components().all(|c| matches!(c, Component::Normal(_))) {
@@ -92,11 +102,34 @@ pub fn read(project: &Path, path: &str) -> Result<Content, String> {
     if inside.components().any(|c| c.as_os_str().eq_ignore_ascii_case(".git")) {
         return Err(refused());
     }
-    let info = file.metadata().map_err(failed)?;
-    if !info.is_file() {
-        return Err(refused());
+    if file.is_file() { Ok(file) } else { Err(refused()) }
+}
+
+fn has_extension(path: &Path, list: &[&str]) -> bool {
+    path.extension().is_some_and(|e| list.iter().any(|x| e.eq_ignore_ascii_case(x)))
+}
+
+/// Bytes de uma imagem do projeto.
+pub fn image(project: &Path, path: &str) -> Result<Vec<u8>, String> {
+    let file = locate(project, path)?;
+    let failed = |e: std::io::Error| format!("Não deu para ler {path}: {e}");
+    if !has_extension(&file, &IMAGES) && !has_extension(&file, &["svg"]) {
+        return Err(format!("{path} não é uma imagem."));
     }
-    if info.len() > MAX_BYTES {
+    if file.metadata().map_err(failed)?.len() > MAX_IMAGE {
+        return Err(format!("{path} passa de 20 MB."));
+    }
+    fs::read(&file).map_err(failed)
+}
+
+pub fn read(project: &Path, path: &str) -> Result<Content, String> {
+    let file = locate(project, path)?;
+    let failed = |e: std::io::Error| format!("Não deu para ler {path}: {e}");
+    let size = file.metadata().map_err(failed)?.len();
+    if has_extension(&file, &IMAGES) && size <= MAX_IMAGE {
+        return Ok(Content::Image);
+    }
+    if size > MAX_BYTES {
         return Ok(Content::Large);
     }
     let bytes = fs::read(&file).map_err(failed)?;
@@ -107,8 +140,8 @@ pub fn read(project: &Path, path: &str) -> Result<Content, String> {
     Ok(Content::Text { text: text.strip_prefix('\u{feff}').unwrap_or(&text).to_string() })
 }
 
-/// Busca texto puro no conteúdo, sem diferenciar maiúsculas.
-pub fn search(project: &Path, query: &str) -> Result<SearchResult, String> {
+/// Busca texto puro no conteúdo, sem diferenciar maiúsculas; para em `max` resultados.
+pub fn search(project: &Path, query: &str, max: usize) -> Result<SearchResult, String> {
     let mut result = SearchResult { matches: Vec::new(), truncated: false };
     if query.trim().is_empty() {
         return Ok(result);
@@ -133,7 +166,7 @@ pub fn search(project: &Path, query: &str) -> Result<SearchResult, String> {
     let mut stdout = BufReader::new(child.stdout.take().expect("stdout do git"));
     let mut row = Vec::new();
     while stdout.read_until(b'\n', &mut row).map_err(failed)? > 0 {
-        if result.matches.len() == MAX_MATCHES {
+        if result.matches.len() == max {
             result.truncated = true;
             _ = child.kill();
             break;
@@ -159,7 +192,6 @@ fn parse_match(row: &[u8]) -> Option<Match> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     struct Temp(PathBuf);
     impl Temp {
@@ -180,7 +212,7 @@ mod tests {
     }
 
     fn found(dir: &Path, query: &str) -> Vec<(String, usize)> {
-        search(dir, query).unwrap().matches.into_iter().map(|m| (m.path, m.line)).collect()
+        search(dir, query, MAX_MATCHES).unwrap().matches.into_iter().map(|m| (m.path, m.line)).collect()
     }
 
     const FILES: &[(&str, &[u8])] = &[
@@ -216,7 +248,7 @@ mod tests {
     fn busca_corta_no_limite() {
         let long = format!("{}\n", "é".repeat(MAX_LINE * 2)).repeat(MAX_MATCHES + 1);
         let t = Temp::new("limite", &[("a.txt", long.as_bytes())]);
-        let r = search(&t.0, "é").unwrap();
+        let r = search(&t.0, "é", MAX_MATCHES).unwrap();
         assert_eq!((r.matches.len(), r.truncated), (MAX_MATCHES, true));
         assert_eq!(r.matches[0].text.chars().count(), MAX_LINE);
     }
@@ -224,11 +256,14 @@ mod tests {
     #[test]
     fn le_texto_binario_e_grande() {
         let big = vec![b'a'; MAX_BYTES as usize + 1];
-        let t = Temp::new("leitura", &[("a.txt", b"\xef\xbb\xbfoi \xff"), ("b.bin", b"a\0b"), ("c.txt", &big), ("d/e", b"")]);
+        let t = Temp::new("leitura", &[("a.txt", b"\xef\xbb\xbfoi \xff"), ("b.bin", b"a\0b"), ("c.txt", &big), ("d/e", b""), ("f.PNG", b"\x89PNG")]);
         assert_eq!(read(&t.0, "a.txt"), Ok(Content::Text { text: "oi \u{fffd}".into() }));
         assert_eq!(read(&t.0, "b.bin"), Ok(Content::Binary));
         assert_eq!(read(&t.0, "c.txt"), Ok(Content::Large));
         assert_eq!(read(&t.0, "d/e"), Ok(Content::Text { text: String::new() }));
+        assert_eq!(read(&t.0, "f.PNG"), Ok(Content::Image));
+        assert_eq!(image(&t.0, "f.PNG"), Ok(b"\x89PNG".to_vec()));
+        assert!(image(&t.0, "a.txt").is_err() && image(&t.0, "../f.PNG").is_err());
     }
 
     #[test]
